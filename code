@@ -1,23 +1,4 @@
-Check A: what the PascalCase metrics are split by
-
+Gateway latency (rows 18–19). Run this to check whether the gateway split exists:
 fetch metric.series, from:now()-24h
-| filter in(metric.key, {
-    "cloud.azure.microsoft_documentdb.databaseaccounts.DataUsage",
-    "cloud.azure.microsoft_documentdb.databaseaccounts.TotalRequests",
-    "cloud.azure.microsoft_documentdb.databaseaccounts.IndexUsage"})
+| filter metric.key == "cloud.azure.microsoft_documentdb.databaseaccounts.ServerSideLatency"
 | limit 5
-
-
-Expand one record and share the field list. We're looking for something like azure.resource.id, azure.resource.name or dt.smartscape_source.id.
-
-Check B: confirm the 41 accounts
-
-timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.serviceavailability),
-  by:{dt.entity.custom_device}
-| fieldsAdd account = entityName(dt.entity.custom_device),
-            last_avail = arrayLast(v)
-| fields account, dt.entity.custom_device, last_avail
-| sort account asc
-
-
-This sho
