@@ -1,24 +1,14 @@
-tep 1: Discovery (please run these 3 and share the output)
-
-Q1: Which Cosmos metric keys exist
-
-fetch metric.series, from:now()-24h
-| filter startsWith(metric.key, "cloud.azure.microsoft_documentdb")
-| summarize count(), by:{metric.key}
-| sort metric.key asc
-
-
-Q2: Duplicate source check (same issue we had with MI and azure-metric-poller)
-
-timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.normalizedruconsumption),
-  by:{dt.entity.custom_device, dt.da.source}
-| summarize accounts = countDistinct(dt.entity.custom_device), by:{dt.da.source}
+data json:"[]"
+| append [ timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.NormalizedRUConsumption), by:{dt.entity.custom_device, dt.da.source} | fieldsAdd k="NormalizedRU (Pascal)" ]
+| append [ timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.normalizedruconsumption), by:{dt.entity.custom_device, dt.da.source} | fieldsAdd k="normalizedru (lower)" ]
+| append [ timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.ServiceAvailability), by:{dt.entity.custom_device, dt.da.source} | fieldsAdd k="ServiceAvailability (Pascal)" ]
+| append [ timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.serviceavailability), by:{dt.entity.custom_device, dt.da.source} | fieldsAdd k="serviceavailability (lower)" ]
+| append [ timeseries v = sum(cloud.azure.microsoft_documentdb.databaseaccounts.TotalRequestUnits), by:{dt.entity.custom_device, dt.da.source} | fieldsAdd k="TotalRU (Pascal)" ]
+| append [ timeseries v = sum(cloud.azure.microsoft_documentdb.databaseaccounts.totalrequestunits), by:{dt.entity.custom_device, dt.da.source} | fieldsAdd k="totalru (lower)" ]
+| append [ timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.DataUsage), by:{dt.entity.custom_device, dt.da.source} | fieldsAdd k="DataUsage" ]
+| append [ timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.DataUsageV2), by:{dt.entity.custom_device, dt.da.source} | fieldsAdd k="DataUsageV2" ]
+| summarize accounts = countDistinct(dt.entity.custom_device), by:{k, dt.da.source}
+| sort k asc
 
 
-Q3: Cosmos account inventory
-
-timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.normalizedruconsumption),
-  by:{dt.entity.custom_device}
-| fieldsAdd account = entityName(dt.entity.custom_device)
-| fields dt.entity.custom_device, account
-| sort account asc
+The results will te
