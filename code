@@ -1,18 +1,24 @@
-metrics
-| filter startsWith(metric.key, "cloud.azure.microsoft_sql")
-| fieldsAdd group = if(contains(metric.key, ".managedinstances."), "Managed Instance",
-                    else: if(contains(metric.key, ".elasticpools."), "Elastic Pool",
-                    else: if(contains(metric.key, ".datawarehouse."), "Data Warehouse",
-                    else: if(contains(metric.key, ".servers.databases."), "SQL Database", else: "Other"))))
-| summarize series = count(),
-            classic_series = countIf(isNotNull(dt.entity.custom_device)),
-            poller_series  = countIf(dt.da.source == "azure-metric-poller"),
-            by:{group, metric.key}
-| sort group asc, metric.key asc
+tep 1: Discovery (please run these 3 and share the output)
 
+Q1: Which Cosmos metric keys exist
 
-metrics
-| filter startsWith(metric.key, "cloud.azure.microsoft_sql")
-| summarize by:{metric.key}
+fetch metric.series, from:now()-24h
+| filter startsWith(metric.key, "cloud.azure.microsoft_documentdb")
+| summarize count(), by:{metric.key}
 | sort metric.key asc
-| limit 200
+
+
+Q2: Duplicate source check (same issue we had with MI and azure-metric-poller)
+
+timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.normalizedruconsumption),
+  by:{dt.entity.custom_device, dt.da.source}
+| summarize accounts = countDistinct(dt.entity.custom_device), by:{dt.da.source}
+
+
+Q3: Cosmos account inventory
+
+timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.normalizedruconsumption),
+  by:{dt.entity.custom_device}
+| fieldsAdd account = entityName(dt.entity.custom_device)
+| fields dt.entity.custom_device, account
+| sort account asc
