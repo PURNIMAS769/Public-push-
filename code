@@ -1,28 +1,53 @@
-Variable 1: $Environment
-
-Settings: Type = Query, Multi-select = On, Default = select all
-
-timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.serviceavailability),
-  by:{dt.entity.custom_device}
-| fieldsAdd account = entityName(dt.entity.custom_device)
-| fieldsAdd parts = splitString(account, "-")
-| fieldsAdd env = if(arraySize(parts) == 3, parts[2], else: "other")
-| summarize c = count(), by:{env}
-| fields env
-| sort env asc
-
-
-This takes the environment from the last part of the account name. For example, dazcd-00006861i001-dev gives dev. Names that don't follow the pattern go into other: tazcd-46943i001/i002 and cosmosdb-nosql-agent-test-sk. That way they aren't lost.
-
-Variable 2: $Account (filtered by $Environment)
-
-Settings: Type = Query, Multi-select = On, Default = select all
-
-timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.serviceavailability),
+Tile 1.2: Account Availability Honeycomb (Davis status + Open with)
+timeseries avail = avg(cloud.azure.microsoft_documentdb.databaseaccounts.serviceavailability),
   by:{dt.entity.custom_device}
 | fieldsAdd account = entityName(dt.entity.custom_device)
 | fieldsAdd parts = splitString(account, "-")
 | fieldsAdd env = if(arraySize(parts) == 3, parts[2], else: "other")
 | filter in(env, array($Environment))
-| fields account
-| sort account asc
+| filter in(account, array($Account))
+| fieldsAdd availability = arrayLast(arrayRemoveNulls(avail))
+| lookup [
+    fetch dt.davis.problems
+    | filter event.status == "ACTIVE" and not(dt.davis.is_duplicate)
+    | expand affected_entity_ids
+    | filter startsWith(affected_entity_ids, "CUSTOM_DEVICE-")
+    | summarize active_problems = countDistinct(event.id), by:{affected_entity_ids}
+  ], sourceField:dt.entity.custom_device, lookupField:affected_entity_ids, fields:{active_problems}
+| fieldsAdd active_problems = coalesce(active_problems, 0)
+| fieldsAdd status = if(active_problems > 0, "Critical",
+                   else: if(isNull(availability), "No Data",
+                   else: if(availability < 99, "Critical",
+                   else: if(availability < 99.99, "Warning",
+                   else: "Healthy"))))
+| fields dt.entity.custom_device, account, env, availability, active_problems, status
+| sort status asc, account asc
+
+
+
+timeseries avail = avg(cloud.azure.microsoft_documentdb.databaseaccounts.serviceavailability),
+  by:{dt.entity.custom_device}
+| fieldsAdd account = entityName(dt.entity.custom_device)
+| fieldsAdd parts = splitString(account, "-")
+| fieldsAdd env = if(arraySize(parts) == 3, parts[2], else: "other")
+| filter in(env, array($Environment))
+| filter in(account, array($Account))
+| fieldsAdd availability = arrayLast(arrayRemoveNulls(avail))
+| lookup [
+    fetch dt.davis.problems
+    | filter event.status == "ACTIVE" and not(dt.davis.is_duplicate)
+    | expand affected_entity_ids
+    | filter startsWith(affected_entity_ids, "CUSTOM_DEVICE-")
+    | summarize active_problems = countDistinct(event.id), by:{affected_entity_ids}
+  ], sourceField:dt.entity.custom_device, lookupField:affected_entity_ids, fields:{active_problems}
+| fieldsAdd active_problems = coalesce(active_problems, 0)
+| fieldsAdd status = if(active_problems > 0, "Critical",
+                   else: if(isNull(availability), "No Data",
+                   else: if(availability < 99, "Critical",
+                   else: if(availability < 99.99, "Warning",
+                   else: "Healthy"))))
+| summarize Total    = count(),
+            Healthy  = countIf(status == "Healthy"),
+            Warning  = countIf(status == "Warning"),
+            Critical = countIf(status == "Critical"),
+            No_Data  = countIf(status == "No Data")
