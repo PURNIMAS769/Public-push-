@@ -1,8 +1,20 @@
-fetch dt.davis.problems, from:now()-30d
-| expand affected_entity_ids
-| filter startsWith(affected_entity_ids, "CUSTOM_DEVICE-")
-      or startsWith(affected_entity_ids, "AZURE_MICROSOFT_DOCUMENTDB")
-| fieldsAdd entity_type = if(startsWith(affected_entity_ids, "CUSTOM_DEVICE-"), "CUSTOM_DEVICE", else: "AZURE_DOCUMENTDB")
-| summarize problems = countDistinct(event.id), by:{entity_type}
-
-Tile 1.1 with Davis alerts (assuming alerts ar
+Tile 1.3: Active Problems on Cosmos Accounts
+timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.serviceavailability),
+  by:{dt.entity.custom_device}
+| fieldsAdd account = entityName(dt.entity.custom_device)
+| fieldsAdd parts = splitString(account, "-")
+| fieldsAdd env = if(arraySize(parts) == 3, parts[2], else: "other")
+| filter in(env, array($Environment))
+| filter in(account, array($Account))
+| fields dt.entity.custom_device, account, env
+| join [
+    fetch dt.davis.problems
+    | filter event.status == "ACTIVE" and not(dt.davis.is_duplicate)
+    | expand affected_entity_ids
+    | filter startsWith(affected_entity_ids, "CUSTOM_DEVICE-")
+    | fields affected_entity_ids, display_id, event.name, event.category, event.start
+  ], on:{left[dt.entity.custom_device] == right[affected_entity_ids]},
+     fields:{display_id, event.name, event.category, event.start}
+| fieldsAdd duration = now() - event.start
+| fields dt.entity.custom_device, account, env, display_id, event.name, event.category, event.start, duration
+| sort event.start desc
