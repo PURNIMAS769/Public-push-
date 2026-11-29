@@ -1,4 +1,7 @@
-Tile 1.3: Active Problems on Cosmos Accounts
+Tile 1.4: Alert Analysis (by category and account)
+
+Active problems are rare, so this tile counts all problems in the dashboard timeframe, both active and closed. Otherwise it would almost always be empty.
+
 timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.serviceavailability),
   by:{dt.entity.custom_device}
 | fieldsAdd account = entityName(dt.entity.custom_device)
@@ -9,12 +12,17 @@ timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.serviceavai
 | fields dt.entity.custom_device, account, env
 | join [
     fetch dt.davis.problems
-    | filter event.status == "ACTIVE" and not(dt.davis.is_duplicate)
+    | filter not(dt.davis.is_duplicate)
     | expand affected_entity_ids
     | filter startsWith(affected_entity_ids, "CUSTOM_DEVICE-")
-    | fields affected_entity_ids, display_id, event.name, event.category, event.start
+    | fields affected_entity_ids, event.id, event.category, event.status
   ], on:{left[dt.entity.custom_device] == right[affected_entity_ids]},
-     fields:{display_id, event.name, event.category, event.start}
-| fieldsAdd duration = now() - event.start
-| fields dt.entity.custom_device, account, env, display_id, event.name, event.category, event.start, duration
-| sort event.start desc
+     fields:{event.id, event.category, event.status}
+| summarize Total  = countDistinct(event.id),
+            Active = countDistinctIf(event.id, event.status == "ACTIVE"),
+            Closed = countDistinctIf(event.id, event.status == "CLOSED"),
+  by:{account, event.category}
+| sort Active desc, Total desc
+
+
+Visual: Table, or a stacked bar with accou
