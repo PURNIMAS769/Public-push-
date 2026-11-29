@@ -1,14 +1,23 @@
-data json:"[]"
-| append [ timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.NormalizedRUConsumption), by:{dt.entity.custom_device, dt.da.source} | fieldsAdd k="NormalizedRU (Pascal)" ]
-| append [ timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.normalizedruconsumption), by:{dt.entity.custom_device, dt.da.source} | fieldsAdd k="normalizedru (lower)" ]
-| append [ timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.ServiceAvailability), by:{dt.entity.custom_device, dt.da.source} | fieldsAdd k="ServiceAvailability (Pascal)" ]
-| append [ timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.serviceavailability), by:{dt.entity.custom_device, dt.da.source} | fieldsAdd k="serviceavailability (lower)" ]
-| append [ timeseries v = sum(cloud.azure.microsoft_documentdb.databaseaccounts.TotalRequestUnits), by:{dt.entity.custom_device, dt.da.source} | fieldsAdd k="TotalRU (Pascal)" ]
-| append [ timeseries v = sum(cloud.azure.microsoft_documentdb.databaseaccounts.totalrequestunits), by:{dt.entity.custom_device, dt.da.source} | fieldsAdd k="totalru (lower)" ]
-| append [ timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.DataUsage), by:{dt.entity.custom_device, dt.da.source} | fieldsAdd k="DataUsage" ]
-| append [ timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.DataUsageV2), by:{dt.entity.custom_device, dt.da.source} | fieldsAdd k="DataUsageV2" ]
-| summarize accounts = countDistinct(dt.entity.custom_device), by:{k, dt.da.source}
-| sort k asc
+Check A: what the PascalCase metrics are split by
+
+fetch metric.series, from:now()-24h
+| filter in(metric.key, {
+    "cloud.azure.microsoft_documentdb.databaseaccounts.DataUsage",
+    "cloud.azure.microsoft_documentdb.databaseaccounts.TotalRequests",
+    "cloud.azure.microsoft_documentdb.databaseaccounts.IndexUsage"})
+| limit 5
 
 
-The results will te
+Expand one record and share the field list. We're looking for something like azure.resource.id, azure.resource.name or dt.smartscape_source.id.
+
+Check B: confirm the 41 accounts
+
+timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.serviceavailability),
+  by:{dt.entity.custom_device}
+| fieldsAdd account = entityName(dt.entity.custom_device),
+            last_avail = arrayLast(v)
+| fields account, dt.entity.custom_device, last_avail
+| sort account asc
+
+
+This sho
