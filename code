@@ -1,2 +1,2 @@
-timeseries readOps = avg(dt.cloud.azure.vm.disk.read_ops),
-  by: {dt.entity.azure_vm, dt.source_entity}
+timeseries readIOPS = avg(cloud.azure.microsoft_compute.virtualmachines.DataDiskReadOperations_Sec),
+  by: {vmname, lun}
