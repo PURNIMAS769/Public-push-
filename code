@@ -1,1 +1,24 @@
-echo | openssl s_client -connect p-app00006725-dppui-ga-prd-az-svc.hcscint.net:443 -servername p-app00006725-dppui-ga-prd-az-svc.hcscint.net 2>/dev/null | openssl x509 -noout -subject -issuer -dates -ext subjectAltName
+Alert Trend shows the number of Davis problems on Cosmos accounts over time, split by category. It uses the same $Environment and $Account filters as the other tiles.
+
+fetch dt.davis.problems
+| filter not(dt.davis.is_duplicate)
+| expand affected_entity_ids
+| filter startsWith(affected_entity_ids, "CUSTOM_DEVICE-")
+| join [
+    timeseries v = avg(cloud.azure.microsoft_documentdb.databaseaccounts.serviceavailability),
+      by:{dt.entity.custom_device}
+    | fieldsAdd account = entityName(dt.entity.custom_device)
+    | fieldsAdd parts = splitString(account, "-")
+    | fieldsAdd env = if(arraySize(parts) == 3, parts[2], else: "other")
+    | filter in(env, array($Environment))
+    | filter in(account, array($Account))
+    | fields dt.entity.custom_device, account
+  ], on:{left[affected_entity_ids] == right[dt.entity.custom_device]},
+     fields:{account}
+| dedup event.id
+| makeTimeseries problems = count(), by:{event.category}, time:event.start, interval:1d
+
+
+What the query does:
+
+It starts from
