@@ -1,2 +1,3 @@
 timeseries readIOPS = avg(cloud.azure.microsoft_compute.virtualmachines.DataDiskReadOperations_Sec),
-  by: {vmname, lun}
+  by: {vmname}
+| filter vmname == "aaznsw52n5ap01"
