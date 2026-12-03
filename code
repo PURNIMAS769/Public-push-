@@ -1,1 +1,1 @@
-oc get route provider-portal-ui-gtm-route-prod -n app00006725-dnl-dental-provider-portal -o jsonpath='{.spec.tls.certificate}' | openssl x509 -noout -subject -issuer -dates -ext subjectAltName
+oc get route provider-portal-ui-external-route-prod -n app00006725-dnl-dental-provider-portal -o jsonpath='{.spec.tls.certificate}' | openssl x509 -noout -subject -issuer -dates -ext subjectAltName
