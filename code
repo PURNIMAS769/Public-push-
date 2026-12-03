@@ -1,1 +1,1 @@
-nslookup p-app00006725-dppui-ga-prd-az-svc.hcscint.net
+echo | openssl s_client -connect p-app00006725-dppui-ga-prd-az-svc.hcscint.net:443 -servername p-app00006725-dppui-ga-prd-az-svc.hcscint.net 2>/dev/null | openssl x509 -noout -subject -issuer -dates -ext subjectAltName
