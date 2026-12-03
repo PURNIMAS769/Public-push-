@@ -1,3 +1,5 @@
-timeseries readIOPS = avg(cloud.azure.microsoft_compute.virtualmachines.DataDiskReadOperations_Sec),
-  by: {vmname}
-| filter vmname == "aaznsw52n5ap01"
+metrics
+| filter startsWith(metric.key, "cloud.azure.microsoft_compute.virtualmachines.")
+| filter contains(metric.key, "DataDisk")
+| fields metric.key
+| sort metric.key asc
