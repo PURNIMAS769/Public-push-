@@ -1,1 +1,1 @@
-openssl x509 -in route.crt -noout -subject -issuer -dates -ext subjectAltName
+oc get routes -n app00006725-dnl-dental-provider-portal
