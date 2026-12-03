@@ -1,1 +1,1 @@
-echo | openssl s_client -connect providerportal.dnoaconnect.com:443 -servername providerportal.dnoaconnect.com 2>/dev/null | openssl x509 -noout -subject -issuer -dates -ext subjectAltName
+nslookup providerportal.dnoaconnect.com
