@@ -1,22 +1,11 @@
-Storage Quota Used % 
+Tile 5.3: Document Count per Container shows how many documents each container holds. It replaces the classic Document count (per container) tile. It uses the poller metric DocumentCountV2, which is only available in PascalCase, so the filter is on azure.resource.name.
 
-timeseries {
-    data  = max(cloud.azure.microsoft_documentdb.databaseaccounts.DataUsage),
-    index = max(cloud.azure.microsoft_documentdb.databaseaccounts.IndexUsage),
-    quota = max(cloud.azure.microsoft_documentdb.databaseaccounts.DocumentQuota)
-  }, by:{azure.resource.name, collectionname},
+timeseries docs = max(cloud.azure.microsoft_documentdb.databaseaccounts.DocumentCountV2),
+  by:{azure.resource.name, databasename, collectionname},
   filter:{ in(azure.resource.name, array($Account)) }
-| fieldsAdd data_last  = arrayLast(arrayRemoveNulls(data)),
-            index_last = arrayLast(arrayRemoveNulls(index)),
-            quota_last = arrayLast(arrayRemoveNulls(quota))
-| summarize used_bytes  = sum(coalesce(data_last, 0) + coalesce(index_last, 0)),
-            quota_bytes = sum(quota_last),
-  by:{account = azure.resource.name}
-| filter isNotNull(quota_bytes) and quota_bytes > 0
-| fieldsAdd used_gb  = round(used_bytes  / 1073741824, decimals:2),
-            quota_gb = round(quota_bytes / 1073741824, decimals:2),
-            used_pct = round(used_bytes / quota_bytes * 100, decimals:1)
-| fieldsAdd status = if(used_pct >= 90, "Critical",
-                   else: if(used_pct >= 75, "Warning", else: "Healthy"))
-| fields account, used_gb, quota_gb, used_pct, status
-| sort used_pct desc
+| fieldsAdd document_count = arrayLast(arrayRemoveNulls(docs))
+| filter isNotNull(document_count) and document_count > 0
+| fieldsAdd trend_start = arrayFirst(arrayRemoveNulls(docs))
+| fieldsAdd change = document_count - trend_start
+| fields account = azure.resource.name, databasename, collectionname, document_count, change, docs
+| sort document_count desc
