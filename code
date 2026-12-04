@@ -1,17 +1,18 @@
-Tile 4.1: Server-side Latency (Max) Trend shows the slowest request time inside Cosmos for each account over time. It replaces the classic Claims / Non-Claims Server side Latency (Max) tiles.
-
-timeseries latency = max(cloud.azure.microsoft_documentdb.databaseaccounts.serversidelatency),
-  by:{dt.entity.custom_device}
+Server-side Latency (Avg) per Account
+timeseries {
+    avg_lat  = avg(cloud.azure.microsoft_documentdb.databaseaccounts.serversidelatency),
+    max_lat  = max(cloud.azure.microsoft_documentdb.databaseaccounts.serversidelatency)
+  }, by:{dt.entity.custom_device}
 | fieldsAdd account = entityName(dt.entity.custom_device)
 | fieldsAdd parts = splitString(account, "-")
 | fieldsAdd env = if(arraySize(parts) == 3 and (startsWith(account, "dazcd") or startsWith(account, "tazcd")),
                      parts[2], else: "other")
 | filter in(env, array($Environment))
 | filter in(account, array($Account))
-| fieldsAdd peak_latency = arrayMax(latency)
-| sort peak_latency desc
-| limit 10
-| fields timeframe, interval, dt.entity.custom_device, account, latency
+| fieldsAdd avg_latency_ms  = round(arrayAvg(avg_lat), decimals:2),
+            peak_latency_ms = round(arrayMax(max_lat), decimals:2)
+| filter isNotNull(avg_latency_ms)
+| fields dt.entity.custom_device, account, env, avg_latency_ms, peak_latency_ms
+| sort avg_latency_ms desc
 
-
-What the query does:
+avg_latency_ms is the usual
