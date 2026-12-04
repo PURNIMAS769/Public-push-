@@ -1,11 +1,14 @@
-Gateway Latency (Max) Trend 
+Tile 4.4: Gateway Latency (Avg) per Account replaces the classic Server side Latency Gateway (Avg) tile. It's a table like 4.2, but it covers only Gateway requests.
 
-timeseries latency = max(cloud.azure.microsoft_documentdb.databaseaccounts.ServerSideLatency),
-  by:{azure.resource.name},
+timeseries {
+    avg_lat = avg(cloud.azure.microsoft_documentdb.databaseaccounts.ServerSideLatency),
+    max_lat = max(cloud.azure.microsoft_documentdb.databaseaccounts.ServerSideLatency)
+  }, by:{azure.resource.name},
   filter:{ in(azure.resource.name, array($Account)) and connectionmode == "Gateway" }
-| fieldsAdd peak_latency = arrayMax(latency)
-| sort peak_latency desc
-| limit 10
-| fields timeframe, interval, azure.resource.name, latency
+| fieldsAdd avg_latency_ms  = round(arrayAvg(avg_lat), decimals:2),
+            peak_latency_ms = round(arrayMax(max_lat), decimals:2)
+| filter isNotNull(avg_latency_ms)
+| fields account = azure.resource.name, avg_latency_ms, peak_latency_ms
+| sort avg_latency_ms desc
 
 
