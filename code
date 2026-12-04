@@ -1,25 +1,15 @@
-timeseries {
-    prov   = max(cloud.azure.microsoft_documentdb.databaseaccounts.ProvisionedThroughput),
-    as_max = max(cloud.azure.microsoft_documentdb.databaseaccounts.AutoscaleMaxThroughput)
-  }, by:{azure.resource.name, databasename, collectionname}
+
+timeseries reqs = sum(cloud.azure.microsoft_documentdb.databaseaccounts.TotalRequests),
+  by:{azure.resource.name}
 | fieldsAdd account = azure.resource.name
 | fieldsAdd parts = splitString(account, "-")
 | fieldsAdd env = if(arraySize(parts) == 3 and (startsWith(account, "dazcd") or startsWith(account, "tazcd")),
                      parts[2], else: "other")
 | filter in(env, array($Environment))
 | filter in(account, array($Account))
-| fieldsAdd provisioned = arrayLast(arrayRemoveNulls(prov)),
-            autoscale   = arrayLast(arrayRemoveNulls(as_max))
-| summarize provisioned_ru_sec   = max(provisioned),
-            autoscale_max_ru_sec = max(autoscale),
-  by:{account, env, databasename, collectionname}
-| fieldsAdd throughput_type = if(isNotNull(autoscale_max_ru_sec) and autoscale_max_ru_sec > 0, "Autoscale", else: "Manual")
-| fieldsAdd autoscale_max_ru_sec = if(throughput_type == "Autoscale", autoscale_max_ru_sec, else: null)
-| fieldsAdd level = if(isNull(collectionname) or collectionname == "",
-                    if(isNull(databasename) or databasename == "", "Account", else: "Database"),
-                    else: "Container")
-| fields account, env, level, databasename, collectionname, throughput_type, provisioned_ru_sec, autoscale_max_ru_sec
-| sort account asc, provisioned_ru_sec desc
+| fieldsAdd total_reqs = arraySum(reqs)
+| sort total_reqs desc
+| limit 10
+| fields timeframe, interval, account, reqs
 
 
-Su
