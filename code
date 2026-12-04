@@ -1,29 +1,11 @@
-Tile 3.4: Requests by Operation Type
-timeseries reqs = sum(cloud.azure.microsoft_documentdb.databaseaccounts.TotalRequests),
-  by:{operationtype},
+Tile 3.7: Metadata Requests
+
+Metadata requests are calls that read Cosmos system information, such as lists of databases and containers or partition key ranges. They have their own separate throttling limit, so a spike here can cause 429s even when RU % looks normal. A sudden rise often means an application keeps creating new client connections instead of reusing one, but that would need to be checked with the app team.
+
+timeseries reqs = sum(cloud.azure.microsoft_documentdb.databaseaccounts.MetadataRequests),
+  by:{azure.resource.name},
   filter:{ in(azure.resource.name, array($Account)) }
-| sort arraySum(reqs) desc
-
-
-Tile 3.6: Requests per Container by Status
-
-This table shows, for each container, how many requests succeeded and how many failed. It replaces the classic Total Requests per Container by Status Code tile.
-
-timeseries reqs = sum(cloud.azure.microsoft_documentdb.databaseaccounts.TotalRequests),
-  by:{azure.resource.name, databasename, collectionname, statuscode},
-  filter:{ in(azure.resource.name, array($Account)) }
-| fieldsAdd code = toLong(statuscode), cnt = arraySum(reqs)
-| summarize total      = sum(cnt),
-            success_2xx = sum(if(code >= 200 and code < 300, cnt, else: 0)),
-            throttled_429 = sum(if(code == 429, cnt, else: 0)),
-            not_found_404 = sum(if(code == 404, cnt, else: 0)),
-            other_4xx  = sum(if(code >= 400 and code < 500 and code != 429 and code != 404, cnt, else: 0)),
-            server_5xx = sum(if(code >= 500, cnt, else: 0)),
-  by:{account = azure.resource.name, databasename, collectionname}
-| filter total > 0
-| fieldsAdd throttled_pct = round(throttled_429 / total * 100, decimals:2)
-| fields account, databasename, collectionname, total, success_2xx, throttled_429, throttled_pct, not_found_404, other_4xx, server_5xx
-| sort throttled_429 desc, total desc
-
-
-What
+| fieldsAdd total_reqs = arraySum(reqs)
+| filter total_reqs > 0
+| sort total_reqs desc
+| limit 10
