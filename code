@@ -1,8 +1,6 @@
-containers will appear here.
-
 timeseries {
-    current = max(cloud.azure.microsoft_documentdb.databaseaccounts.ProvisionedThroughput),
-    max_ru  = max(cloud.azure.microsoft_documentdb.databaseaccounts.AutoscaleMaxThroughput)
+    prov   = max(cloud.azure.microsoft_documentdb.databaseaccounts.ProvisionedThroughput),
+    as_max = max(cloud.azure.microsoft_documentdb.databaseaccounts.AutoscaleMaxThroughput)
   }, by:{azure.resource.name, databasename, collectionname}
 | fieldsAdd account = azure.resource.name
 | fieldsAdd parts = splitString(account, "-")
@@ -10,14 +8,17 @@ timeseries {
                      parts[2], else: "other")
 | filter in(env, array($Environment))
 | filter in(account, array($Account))
-| fieldsAdd autoscale_max = arrayLast(arrayRemoveNulls(max_ru)),
-            peak_current  = arrayMax(current)
-| filter isNotNull(autoscale_max) and autoscale_max > 0
-| summarize autoscale_max = max(autoscale_max), peak_current = max(peak_current),
+| fieldsAdd provisioned = arrayLast(arrayRemoveNulls(prov)),
+            autoscale   = arrayLast(arrayRemoveNulls(as_max))
+| summarize provisioned_ru_sec = max(provisioned),
+            autoscale_max_ru_sec = max(autoscale),
   by:{account, env, databasename, collectionname}
-| fieldsAdd used_pct     = round(peak_current / autoscale_max * 100, decimals:1),
-            headroom_pct = round(100 - (peak_current / autoscale_max * 100), decimals:1)
-| fieldsAdd status = if(used_pct >= 90, "Critical",
-                   else: if(used_pct >= 70, "Warning", else: "Healthy"))
-| fields account, env, databasename, collectionname, autoscale_max, peak_current, used_pct, headroom_pct, status
-| sort used_pct desc
+| fieldsAdd throughput_type = if(isNotNull(autoscale_max_ru_sec) and autoscale_max_ru_sec > 0, "Autoscale", else: "Manual")
+| fieldsAdd level = if(isNull(collectionname) or collectionname == "",
+                    if(isNull(databasename) or databasename == "", "Account", else: "Database"),
+                    else: "Container")
+| fields account, env, level, databasename, collectionname, throughput_type, provisioned_ru_sec, autoscale_max_ru_sec
+| sort account asc, provisioned_ru_sec desc
+
+
+What'
