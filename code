@@ -1,11 +1,17 @@
-Tile 3.7: Metadata Requests
+Tile 4.1: Server-side Latency (Max) Trend shows the slowest request time inside Cosmos for each account over time. It replaces the classic Claims / Non-Claims Server side Latency (Max) tiles.
 
-Metadata requests are calls that read Cosmos system information, such as lists of databases and containers or partition key ranges. They have their own separate throttling limit, so a spike here can cause 429s even when RU % looks normal. A sudden rise often means an application keeps creating new client connections instead of reusing one, but that would need to be checked with the app team.
-
-timeseries reqs = sum(cloud.azure.microsoft_documentdb.databaseaccounts.MetadataRequests),
-  by:{azure.resource.name},
-  filter:{ in(azure.resource.name, array($Account)) }
-| fieldsAdd total_reqs = arraySum(reqs)
-| filter total_reqs > 0
-| sort total_reqs desc
+timeseries latency = max(cloud.azure.microsoft_documentdb.databaseaccounts.serversidelatency),
+  by:{dt.entity.custom_device}
+| fieldsAdd account = entityName(dt.entity.custom_device)
+| fieldsAdd parts = splitString(account, "-")
+| fieldsAdd env = if(arraySize(parts) == 3 and (startsWith(account, "dazcd") or startsWith(account, "tazcd")),
+                     parts[2], else: "other")
+| filter in(env, array($Environment))
+| filter in(account, array($Account))
+| fieldsAdd peak_latency = arrayMax(latency)
+| sort peak_latency desc
 | limit 10
+| fields timeframe, interval, dt.entity.custom_device, account, latency
+
+
+What the query does:
