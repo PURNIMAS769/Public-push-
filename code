@@ -1,15 +1,25 @@
+Error Rate % gives one error number per account, with the errors split into types so you can see what's behind it. It uses TotalRequests split by statuscode.
 
 timeseries reqs = sum(cloud.azure.microsoft_documentdb.databaseaccounts.TotalRequests),
-  by:{azure.resource.name}
+  by:{azure.resource.name, statuscode}
 | fieldsAdd account = azure.resource.name
 | fieldsAdd parts = splitString(account, "-")
 | fieldsAdd env = if(arraySize(parts) == 3 and (startsWith(account, "dazcd") or startsWith(account, "tazcd")),
                      parts[2], else: "other")
 | filter in(env, array($Environment))
 | filter in(account, array($Account))
-| fieldsAdd total_reqs = arraySum(reqs)
-| sort total_reqs desc
-| limit 10
-| fields timeframe, interval, account, reqs
+| fieldsAdd code = toLong(statuscode), cnt = arraySum(reqs)
+| summarize total_requests = sum(cnt),
+            throttled_429  = sum(if(code == 429, cnt, else: 0)),
+            not_found_404  = sum(if(code == 404, cnt, else: 0)),
+            conflict_409   = sum(if(code == 409, cnt, else: 0)),
+            other_4xx      = sum(if(code >= 400 and code < 500 and code != 429 and code != 404 and code != 409, cnt, else: 0)),
+            server_5xx     = sum(if(code >= 500, cnt, else: 0)),
+  by:{account, env}
+| fieldsAdd error_rate_pct = round((throttled_429 + other_4xx + server_5xx) / total_requests * 100, decimals:2)
+| fieldsAdd status = if(error_rate_pct >= 5, "Critical",
+                   else: if(error_rate_pct >= 1, "Warning", else: "Healthy"))
+| fields account, env, total_requests, error_rate_pct, status, throttled_429, server_5xx, other_4xx, not_found_404, conflict_409
+| sort error_rate_pct desc
 
-
+What the query d
