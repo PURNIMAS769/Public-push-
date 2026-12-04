@@ -1,16 +1,23 @@
-Updated Tile 2.4: container detail
-timeseries prov = max(cloud.azure.microsoft_documentdb.databaseaccounts.ProvisionedThroughput),
-  by:{azure.resource.name, databasename, collectionname}
+containers will appear here.
+
+timeseries {
+    current = max(cloud.azure.microsoft_documentdb.databaseaccounts.ProvisionedThroughput),
+    max_ru  = max(cloud.azure.microsoft_documentdb.databaseaccounts.AutoscaleMaxThroughput)
+  }, by:{azure.resource.name, databasename, collectionname}
 | fieldsAdd account = azure.resource.name
 | fieldsAdd parts = splitString(account, "-")
 | fieldsAdd env = if(arraySize(parts) == 3 and (startsWith(account, "dazcd") or startsWith(account, "tazcd")),
                      parts[2], else: "other")
 | filter in(env, array($Environment))
 | filter in(account, array($Account))
-| fieldsAdd provisioned = arrayLast(arrayRemoveNulls(prov))
-| summarize provisioned_ru_sec = max(provisioned), by:{account, env, databasename, collectionname}
-| fieldsAdd level = if(isNull(collectionname) or collectionname == "",
-                    if(isNull(databasename) or databasename == "", "Account", else: "Database"),
-                    else: "Container")
-| fields account, env, level, databasename, collectionname, provisioned_ru_sec
-| sort account asc, provisioned_ru_sec desc
+| fieldsAdd autoscale_max = arrayLast(arrayRemoveNulls(max_ru)),
+            peak_current  = arrayMax(current)
+| filter isNotNull(autoscale_max) and autoscale_max > 0
+| summarize autoscale_max = max(autoscale_max), peak_current = max(peak_current),
+  by:{account, env, databasename, collectionname}
+| fieldsAdd used_pct     = round(peak_current / autoscale_max * 100, decimals:1),
+            headroom_pct = round(100 - (peak_current / autoscale_max * 100), decimals:1)
+| fieldsAdd status = if(used_pct >= 90, "Critical",
+                   else: if(used_pct >= 70, "Warning", else: "Healthy"))
+| fields account, env, databasename, collectionname, autoscale_max, peak_current, used_pct, headroom_pct, status
+| sort used_pct desc
