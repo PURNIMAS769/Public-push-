@@ -1,8 +1,5 @@
-429 Throttled Requests
-timeseries throttled = sum(cloud.azure.microsoft_documentdb.databaseaccounts.TotalRequests),
-  by:{azure.resource.name, collectionname},
-  filter:{ in(azure.resource.name, array($Account)) and statuscode == "429" }
-| fieldsAdd total_429 = arraySum(throttled)
-| filter total_429 > 0
-| sort total_429 desc
-
+Tile 3.4: Requests by Operation Type
+timeseries reqs = sum(cloud.azure.microsoft_documentdb.databaseaccounts.TotalRequests),
+  by:{operationtype},
+  filter:{ in(azure.resource.name, array($Account)) }
+| sort arraySum(reqs) desc
