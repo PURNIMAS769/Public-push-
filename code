@@ -1,11 +1,8 @@
 Total Requests by Status Code tile.
-
 timeseries reqs = sum(cloud.azure.microsoft_documentdb.databaseaccounts.TotalRequests),
-  by:{azure.resource.name, statuscode}
-| fieldsAdd account = azure.resource.name
-| fieldsAdd parts = splitString(account, "-")
-| fieldsAdd env = if(arraySize(parts) == 3 and (startsWith(account, "dazcd") or startsWith(account, "tazcd")),
-                     parts[2], else: "other")
-| filter in(env, array($Environment))
-| filter in(account, array($Account))
-| summarize reqs = sum(reqs), by:{timeframe, interval, statuscode}
+  by:{statuscode},
+  filter:{ in(azure.resource.name, array($Account)) }
+| sort arraySum(reqs) desc
+
+
+What it does:
