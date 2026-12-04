@@ -1,18 +1,22 @@
-Data + Index Usage per Account
+Storage Quota Used % 
 
 timeseries {
     data  = max(cloud.azure.microsoft_documentdb.databaseaccounts.DataUsage),
-    index = max(cloud.azure.microsoft_documentdb.databaseaccounts.IndexUsage)
+    index = max(cloud.azure.microsoft_documentdb.databaseaccounts.IndexUsage),
+    quota = max(cloud.azure.microsoft_documentdb.databaseaccounts.DocumentQuota)
   }, by:{azure.resource.name, collectionname},
   filter:{ in(azure.resource.name, array($Account)) }
 | fieldsAdd data_last  = arrayLast(arrayRemoveNulls(data)),
-            index_last = arrayLast(arrayRemoveNulls(index))
-| summarize data_bytes  = sum(data_last),
-            index_bytes = sum(index_last),
+            index_last = arrayLast(arrayRemoveNulls(index)),
+            quota_last = arrayLast(arrayRemoveNulls(quota))
+| summarize used_bytes  = sum(coalesce(data_last, 0) + coalesce(index_last, 0)),
+            quota_bytes = sum(quota_last),
   by:{account = azure.resource.name}
-| fieldsAdd total_bytes = coalesce(data_bytes, 0) + coalesce(index_bytes, 0)
-| fieldsAdd data_gb  = round(data_bytes  / 1073741824, decimals:2),
-            index_gb = round(index_bytes / 1073741824, decimals:2),
-            total_gb = round(total_bytes / 1073741824, decimals:2)
-| fields account, data_gb, index_gb, total_gb
-| sort total_gb desc
+| filter isNotNull(quota_bytes) and quota_bytes > 0
+| fieldsAdd used_gb  = round(used_bytes  / 1073741824, decimals:2),
+            quota_gb = round(quota_bytes / 1073741824, decimals:2),
+            used_pct = round(used_bytes / quota_bytes * 100, decimals:1)
+| fieldsAdd status = if(used_pct >= 90, "Critical",
+                   else: if(used_pct >= 75, "Warning", else: "Healthy"))
+| fields account, used_gb, quota_gb, used_pct, status
+| sort used_pct desc
