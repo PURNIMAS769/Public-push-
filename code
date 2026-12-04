@@ -1,18 +1,16 @@
-: Provisioned Throughput shows the RU/s budget set at each level (account, database or container), the same as the classic tile. It uses the poller (PascalCase) metric, so the filter is on azure.resource.name.
-
+Updated Tile 2.4: container detail
 timeseries prov = max(cloud.azure.microsoft_documentdb.databaseaccounts.ProvisionedThroughput),
   by:{azure.resource.name, databasename, collectionname}
 | fieldsAdd account = azure.resource.name
 | fieldsAdd parts = splitString(account, "-")
-| fieldsAdd env = if(arraySize(parts) == 3, parts[2], else: "other")
+| fieldsAdd env = if(arraySize(parts) == 3 and (startsWith(account, "dazcd") or startsWith(account, "tazcd")),
+                     parts[2], else: "other")
 | filter in(env, array($Environment))
 | filter in(account, array($Account))
-| fieldsAdd provisioned_ru_sec = arrayLast(arrayRemoveNulls(prov))
+| fieldsAdd provisioned = arrayLast(arrayRemoveNulls(prov))
+| summarize provisioned_ru_sec = max(provisioned), by:{account, env, databasename, collectionname}
 | fieldsAdd level = if(isNull(collectionname) or collectionname == "",
                     if(isNull(databasename) or databasename == "", "Account", else: "Database"),
                     else: "Container")
 | fields account, env, level, databasename, collectionname, provisioned_ru_sec
 | sort account asc, provisioned_ru_sec desc
-
-
-What the qu
