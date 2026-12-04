@@ -1,15 +1,15 @@
-Tile 2.3: Total RUs Consumed
-
-This tile shows the actual RU usage over time for the 10 accounts with the highest total, so you can compare load between accounts.
-
-timeseries rus = sum(cloud.azure.microsoft_documentdb.databaseaccounts.totalrequestunits),
-  by:{dt.entity.custom_device}
+Tile 2.3 (updated): Total RUs Consumed per Account
+timeseries {
+    rus     = sum(cloud.azure.microsoft_documentdb.databaseaccounts.totalrequestunits),
+    rus_sec = sum(cloud.azure.microsoft_documentdb.databaseaccounts.totalrequestunits, rate:1s)
+  }, by:{dt.entity.custom_device}
 | fieldsAdd account = entityName(dt.entity.custom_device)
 | fieldsAdd parts = splitString(account, "-")
 | fieldsAdd env = if(arraySize(parts) == 3, parts[2], else: "other")
 | filter in(env, array($Environment))
 | filter in(account, array($Account))
-| fieldsAdd total_rus = arraySum(rus)
+| fieldsAdd total_rus   = arraySum(rus),
+            avg_ru_sec  = arrayAvg(rus_sec),
+            peak_ru_sec = arrayMax(rus_sec)
+| fields dt.entity.custom_device, account, env, total_rus, avg_ru_sec, peak_ru_sec
 | sort total_rus desc
-| limit 10
-| fields timeframe, interval, dt.entity.custom_device, account, rus
