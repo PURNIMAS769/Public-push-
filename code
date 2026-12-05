@@ -1,15 +1,25 @@
-Tile 6.2: Storage Growth Forecast 
-
-
-timeseries {
-    data  = sum(cloud.azure.microsoft_documentdb.databaseaccounts.DataUsage),
-    index = sum(cloud.azure.microsoft_documentdb.databaseaccounts.IndexUsage)
-  }, by:{azure.resource.name},
-  interval:1h,
-  filter:{ in(azure.resource.name, array($Account)) }
-| fieldsAdd storage_gb = (data[] + index[]) / 1073741824
-| fieldsAdd latest_gb = arrayLast(arrayRemoveNulls(storage_gb))
-| filter isNotNull(latest_gb)
-| sort latest_gb desc
-| limit 5
-| fields timeframe, interval, azure.resource.name, storage_gb
+fetch `dt.entity.sql:db2_instance`, from:-24h
+| fieldsAdd host_ref = runs_on[`dt.entity.sql:db2_host`]
+| lookup [
+    fetch `dt.entity.sql:db2_host`, from:-24h
+    | fieldsAdd db2_hostname = Hostname,
+                host_key = lower(splitString(Hostname, ".")[0])
+    | fields id, db2_hostname, host_key
+  ], sourceField:host_ref, lookupField:id, prefix:"h_"
+| lookup [
+    fetch dt.entity.host, from:-24h
+    | filter in(id, classicEntitySelector("type(HOST),tag(\"AIXDB2\")"))
+        or in(id, classicEntitySelector("type(HOST),tag(\"LinuxDB2\")"))
+    | fieldsAdd host_key = lower(splitString(entity.name, ".")[0])
+    | filter not(in(host_key, array(
+        "pwausxtsmmgt03", "pwausligapp03", "pwauslmdmapp07", "pwausldsapp13",
+        "pwausltsmoc01", "pwausligapp04", "pwausltsmmgt21", "pwausldsapp16"
+      )))
+    | fields host_key, tagged_host = entity.name
+  ], sourceField:h_host_key, lookupField:host_key, prefix:"t_"
+| fieldsAdd scope = if(isNull(h_db2_hostname), "1 - no db2_host link",
+      else: if(isNotNull(t_tagged_host), "2 - on tagged host", else: "3 - not tagged / excluded / IP name"))
+| summarize instances = count(),
+            distinct_names = countDistinctExact(entity.name),
+            by:{scope}
+| sort scope asc
