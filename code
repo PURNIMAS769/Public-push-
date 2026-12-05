@@ -1,11 +1,62 @@
 fetch `dt.entity.sql:db2_host`, from:-24h
-| fieldsAdd host_key = lower(splitString(Hostname, ".")[0])
+| fieldsAdd host_name = Hostname,
+            host_key = lower(splitString(Hostname, ".")[0])
+| filter isNotNull(host_name)
+// any OneAgent host with the same short name
 | lookup [
     fetch dt.entity.host, from:-24h
     | fieldsAdd host_key = lower(splitString(entity.name, ".")[0])
-    | fields host_key, oa_id = id, oa_tags = tags
+    | fields host_key, oa_name = entity.name
   ], sourceField:host_key, lookupField:host_key, prefix:"o_"
-| fieldsAdd oneagent_host = if(isNotNull(o_oa_id), "YES", else: "NO")
-| fields Hostname, oneagent_host, o_oa_tags
-| sort oneagent_host asc, Hostname asc
-| limit 200
+// OneAgent hosts carrying your tags
+| lookup [
+    fetch dt.entity.host, from:-24h
+    | filter in(id, classicEntitySelector("type(HOST),tag(\"AIXDB2\")"))
+        or in(id, classicEntitySelector("type(HOST),tag(\"LinuxDB2\")"))
+    | fieldsAdd host_key = lower(splitString(entity.name, ".")[0])
+    | fields host_key, tagged_name = entity.name
+  ], sourceField:host_key, lookupField:host_key, prefix:"t_"
+| filter isNull(o_oa_name) or isNotNull(t_tagged_name)
+| filter not(in(host_key, array(
+    "pwausxtsmmgt03", "pwausligapp03", "pwauslmdmapp07", "pwausldsapp13",
+    "pwausltsmoc01", "pwausligapp04", "pwausltsmmgt21", "pwausldsapp16"
+  )))
+| summarize count(), by:{host_name}
+| fields host_name
+| sort host_name asc
+
+
+
+
+
+
+
+
+
+fetch `dt.entity.sql:db2_instance`, from:-24h
+| fieldsAdd host_ref = runs_on[`dt.entity.sql:db2_host`]
+| lookup [
+    fetch `dt.entity.sql:db2_host`, from:-24h
+    | fields id, db2_hostname = Hostname,
+              host_key = lower(splitString(Hostname, ".")[0])
+  ], sourceField:host_ref, lookupField:id, prefix:"h_"
+| lookup [
+    fetch dt.entity.host, from:-24h
+    | fieldsAdd host_key = lower(splitString(entity.name, ".")[0])
+    | fields host_key, oa_name = entity.name
+  ], sourceField:h_host_key, lookupField:host_key, prefix:"o_"
+| lookup [
+    fetch dt.entity.host, from:-24h
+    | filter in(id, classicEntitySelector("type(HOST),tag(\"AIXDB2\")"))
+        or in(id, classicEntitySelector("type(HOST),tag(\"LinuxDB2\")"))
+    | fieldsAdd host_key = lower(splitString(entity.name, ".")[0])
+    | fields host_key, tagged_name = entity.name
+  ], sourceField:h_host_key, lookupField:host_key, prefix:"t_"
+| fieldsAdd scope =
+    if(isNotNull(t_tagged_name), "A - OneAgent, tagged",
+    else: if(isNotNull(o_oa_name), "B - OneAgent, NOT tagged",
+    else: if(startsWith(h_db2_hostname, "p-app"), "D - remote, HADR service name",
+    else: if(contains(h_db2_hostname, "arop03"), "E - remote, arop03 route",
+    else: "C - remote DB2 server"))))
+| summarize instances = count(), by:{scope}
+| sort scope asc
