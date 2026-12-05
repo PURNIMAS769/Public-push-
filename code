@@ -17,9 +17,10 @@ fetch `dt.entity.sql:db2_instance`, from:-24h
       )))
     | fields host_key, tagged_host = entity.name
   ], sourceField:h_host_key, lookupField:host_key, prefix:"t_"
-| fieldsAdd scope = if(isNull(h_db2_hostname), "1 - no db2_host link",
-      else: if(isNotNull(t_tagged_host), "2 - on tagged host", else: "3 - not tagged / excluded / IP name"))
-| summarize instances = count(),
-            distinct_names = countDistinctExact(entity.name),
-            by:{scope}
-| sort scope asc
+| filter isNull(t_tagged_host)
+| fieldsAdd is_excluded = in(h_host_key, array(
+    "pwausxtsmmgt03", "pwausligapp03", "pwauslmdmapp07", "pwausldsapp13",
+    "pwausltsmoc01", "pwausligapp04", "pwausltsmmgt21", "pwausldsapp16"))
+| summarize instances = count(), by:{h_db2_hostname, is_excluded}
+| sort instances desc
+| limit 50
