@@ -1,53 +1,14 @@
-Tile 2.1: Normalized RU % per Account
-timeseries ru = max(dt.cloud.azure.cosmos.normalized_ruconsumption),
-  by:{azure.resource.name, dt.entity.azure_cosmos_db},
+Container Throughput (Prod)
+timeseries {
+    prov = max(dt.cloud.azure.cosmos.provisioned_throughput)
+  }, by:{azure.resource.name, DB_Name, Collection_Name, dt.entity.azure_cosmos_db},
   filter:{in(azure.resource.name, array($Environment))}
 | fieldsAdd account = azure.resource.name
-| fieldsAdd current_ru = arrayLast(arrayRemoveNulls(ru)),
-            peak_ru    = arrayMax(ru)
-| fieldsAdd status = if(isNull(current_ru), "No Data",
-                   else: if(peak_ru >= 90, "Critical",
-                   else: if(peak_ru >= 70, "Warning",
-                   else: "Healthy")))
-| fields dt.entity.azure_cosmos_db, account, current_ru, peak_ru, status
-| sort peak_ru desc
-
-Visual: honeycomb (value = peak_ru, colour by status) or a table. Open with = dt.entity.azure_cosmos_db.
-Title: "Normalized RU % per Account (peak, 0–100%)".
-Thresholds: 70 and 90 are carried over from non-prod. They were my suggestions, not classic's, so tell me if Prod uses different values.
-Tile 2.2: Normalized RU % Trend (Top 10)
-timeseries ru = max(dt.cloud.azure.cosmos.normalized_ruconsumption),
-  by:{azure.resource.name, dt.entity.azure_cosmos_db},
-  filter:{in(azure.resource.name, array($Environment))}
-| fieldsAdd account = azure.resource.name
-| fieldsAdd peak_ru = arrayMax(ru)
-| sort peak_ru desc
-| limit 10
-| fields timeframe, interval, dt.entity.azure_cosmos_db, account, ru
-
-Visual: Line, not stacked, with series = account. Hide dt.entity.azure_cosmos_db in the legend.
-Settings: Y-axis min 0 and max 100, thresholds 70 amber and 90 red, missing values = leave gaps.
-Title: "Normalized RU % Trend (Top 10, %)".
-Tile 2.3: RU/s Consumption per Account
-timeseries rus_sec = sum(dt.cloud.azure.cosmos.request_units, rate:1s),
-  by:{azure.resource.name, dt.entity.azure_cosmos_db},
-  filter:{in(azure.resource.name, array($Environment))}
-| fieldsAdd account = azure.resource.name
-| fieldsAdd avg_ru_sec  = arrayAvg(rus_sec),
-            peak_ru_sec = arrayMax(rus_sec)
-| fields dt.entity.azure_cosmos_db, account, avg_ru_sec, peak_ru_sec
-| sort peak_ru_sec desc
-
-Visual: Table. Hide dt.entity.azure_cosmos_db, but keep it in the query for Open with. Rename the columns to "Avg RU/s" and "Peak RU/s" with 0 decimals.
-Assumption: request_units is the Prod equivalent of non-prod totalrequestunits, meaning RUs consumed per interval. I haven't confirmed that. If the numbers look far too small, the metric may already be a rate, so remove rate:1s and tell me.
-Peak depends on the interval. Use a timeframe of 24 hours or less for an accurate peak.
-Tile 2.4: Container Throughput (Provisioned RU/s)
-timeseries prov = max(dt.cloud.azure.cosmos.provisioned_throughput),
-  by:{azure.resource.name, DB_Name, Collection_Name},
-  filter:{in(azure.resource.name, array($Environment))}
-| fieldsAdd account = azure.resource.name
-| fieldsAdd provisioned_ru_sec = arrayLast(arrayRemoveNulls(prov))
-| summarize provisioned_ru_sec = max(provisioned_ru_sec),
-  by:{account, DB_Name, Collection_Name}
-| fields account, DB_Name, Collection_Name, provisioned_ru_sec
+| fieldsAdd provisioned = arrayLast(arrayRemoveNulls(prov))
+| summarize provisioned_ru_sec = max(provisioned),
+  by:{account, DB_Name, Collection_Name, dt.entity.azure_cosmos_db}
+| fieldsAdd level = if(isNull(Collection_Name) or Collection_Name == "",
+                    if(isNull(DB_Name) or DB_Name == "", "Account", else: "Database"),
+                    else: "Container")
+| fields account, level, DB_Name, Collection_Name, provisioned_ru_sec, dt.entity.azure_cosmos_db
 | sort account asc, provisioned_ru_sec desc
