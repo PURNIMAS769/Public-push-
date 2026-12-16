@@ -1,1 +1,4 @@
-ls -l /dev/disk/by-id/ | grep -i '60000970000120203244533030313141'
+timeseries avail = avg(cloud.azure.microsoft_documentdb.databaseaccounts.serviceavailability), by:{dt.entity.custom_device}, from:-24h
+| fieldsAdd account = entityName(dt.entity.custom_device)
+| fields dt.entity.custom_device, account
+| sort account asc
