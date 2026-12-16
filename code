@@ -1,4 +1,3 @@
 fetch metric.series
-| filter contains(metric.key, "cosmos")
-| summarize series = count(), by:{metric.key}
-| sort metric.key asc
+| filter metric.key == "dt.cloud.azure.cosmos.service_availability"
+| limit 5
