@@ -1,5 +1,19 @@
-n this in a notebook. It's read-only and lists only the dimensions:
-
-fetch metric.series, from:now()-24h
-| filter metric.key == "cloud.azure.microsoft_documentdb.databaseaccounts.totalrequests"
-| limit 1
+Tile 3.2: Error Rate % per Account (final)
+timeseries reqs = sum(cloud.azure.microsoft_documentdb.databaseaccounts.totalrequests),
+  by:{dt.entity.custom_device, Status_code}
+| fieldsAdd account = entityName(dt.entity.custom_device)
+| filter in(account, array($Environment))
+| fieldsAdd code = toLong(Status_code), cnt = arraySum(reqs)
+| summarize total_requests = sum(cnt),
+            throttled_429  = sum(if(code == 429, cnt, else: 0)),
+            not_found_404  = sum(if(code == 404, cnt, else: 0)),
+            conflict_409   = sum(if(code == 409, cnt, else: 0)),
+            other_4xx      = sum(if(code >= 400 and code < 500 and code != 429 and code != 404 and code != 409, cnt, else: 0)),
+            server_5xx     = sum(if(code >= 500, cnt, else: 0)),
+  by:{dt.entity.custom_device, account}
+| fieldsAdd error_rate_pct = round((throttled_429 + other_4xx + server_5xx) / total_requests * 100, decimals:2)
+| fieldsAdd status = if(error_rate_pct >= 5, "Critical",
+                   else: if(error_rate_pct >= 1, "Warning", else: "Healthy"))
+| fields dt.entity.custom_device, account, total_requests, error_rate_pct, status,
+         throttled_429, server_5xx, other_4xx, not_found_404, conflict_409
+| sort error_rate_pct desc
