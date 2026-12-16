@@ -1,4 +1,5 @@
-timeseries avail = avg(cloud.azure.microsoft_documentdb.databaseaccounts.serviceavailability), by:{dt.entity.custom_device}, from:-24h
-| fieldsAdd account = entityName(dt.entity.custom_device)
-| fields dt.entity.custom_device, account
-| sort account asc
+fetch metric.series
+| filter contains(metric.key, "microsoft_documentdb")
+| summarize series = count(), by:{metric.key}
+| sort metric.key asc
+| limit 50
