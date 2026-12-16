@@ -1,13 +1,29 @@
-Run this in the dashboard, in a new tile or the same tile editor:
-
-data record(selected = array($Account))
-| fields selected
-
-
-fetch dt.davis.problems, from:-60d
-| expand affected_entity_ids
-| filter startsWith(affected_entity_ids, "AZURE_COSMOS_DB-")
-| summarize problems = countDistinct(event.id), by:{event.status}
+fetch metric.series, from:now()-24h
+| filter metric.key == "dt.cloud.azure.cosmos.replication_latency"
+| limit 5
 
 
-Once the variable check passes, we'll re-apply $Account to this tile and move o
+Tile 1.1: Total / Healthy / Warning / Critical / No Data
+timeseries avail = avg(dt.cloud.azure.cosmos.service_availability),
+  by:{azure.resource.name, dt.entity.azure_cosmos_db},
+  filter:{in(azure.resource.name, array($Account))},
+  from:-24h
+| fieldsAdd availability = arrayLast(arrayRemoveNulls(avail))
+| lookup [
+    fetch dt.davis.problems, from:-60d
+    | filter event.status == "ACTIVE" //and not(dt.davis.is_duplicate)
+    | expand affected_entity_ids
+    | filter startsWith(affected_entity_ids, "AZURE_COSMOS_DB-")
+    | summarize active_problems = countDistinct(event.id), by:{affected_entity_ids}
+  ], sourceField:dt.entity.azure_cosmos_db, lookupField:affected_entity_ids, fields:{active_problems}
+| fieldsAdd active_problems = coalesce(active_problems, 0)
+| fieldsAdd status = if(active_problems > 0, "Critical",
+                   else: if(isNull(availability), "No Data",
+                   else: if(availability < 99, "Critical",
+                   else: if(availability < 99.99, "Warning",
+                   else: "Healthy"))))
+| summarize Total    = count(),
+            Healthy  = countIf(status == "Healthy"),
+            Warning  = countIf(status == "Warning"),
+            Critical = countIf(status == "Critical"),
+            No_Data  = countIf(status == "No Data")
