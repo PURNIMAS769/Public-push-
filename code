@@ -1,5 +1,4 @@
-timeseries requests = sum(cloud.azure.microsoft_documentdb.databaseaccounts.totalrequests), by:{dt.entity.custom_device}, from:-24h
-| fieldsAdd account = entityName(dt.entity.custom_device)
-| fields account, dt.entity.custom_device
-| sort account asc
-| limit 50
+fetch metric.series
+| filter contains(metric.key, "cosmos")
+| summarize series = count(), by:{metric.key}
+| sort metric.key asc
