@@ -1,11 +1,49 @@
-timeseries reqs = sum(dt.cloud.azure.cosmos.requests),
-  by:{azure.resource.name, dt.entity.azure_cosmos_db},
-  filter:{in(azure.resource.name, array($Environment))}
-| fieldsAdd account = azure.resource.name
-| fieldsAdd total_reqs = arraySum(reqs)
-| sort total_reqs desc
-| limit 10
-| fields timeframe, interval, dt.entity.azure_cosmos_db, account, reqs
+Check 1: every field on requests (decides 3.2 to 3.5)
+fetch metric.series, from:now()-24h
+| filter metric.key == "dt.cloud.azure.cosmos.requests"
+| filter azure.resource.name == "pazcd-00236703i001-prd"
+| limit 3
+
+Open the rows in Record view or JSON, not the table. The table only shows the first columns, and your earlier output stopped at azure.resource.name.
+What to look for: any field that holds status codes (200, 404, 429) and any field that holds the operation (Read, Query, Create). The names will probably be in the same style as DB_Name and Collection_Name.
+Why this account: it's the one in your Section 2 output, so it should return rows. Remove the account line if it returns nothing.
+Check 2: other request-related metrics in Prod
+
+This covers the case where status code or operation type live in a separate metric, not as a field on requests.
+
+fetch metric.series, from:now()-24h
+| filter contains(metric.key, "cosmos", caseSensitive:false)
+      or contains(metric.key, "documentdb", caseSensitive:false)
+| summarize series = count(), by:{metric.key}
+| sort metric.key asc
 
 
-What changed from non-prod:
+Send me the full list. I'm looking for the status code, throttling and operation metrics, and whether the older microsoft_documentdb... keys exist in Prod. Your Gen3 list had 12 dt.cloud.azure.cosmos.* metrics, but I haven't seen the classic key list for Prod.
+
+Check 3: fallback, the older TotalRequests metric
+
+Run this only if Check 1 shows no status code or operation field.
+
+fetch metric.series, from:now()-24h
+| filter metric.key == "cloud.azure.microsoft_documentdb.databaseaccounts.TotalRequests"
+| limit 3
+
+
+Open it in Record view. In non-prod this metric had statuscode and operationtype. If it exists in Prod, I'll rebuild 3.2 to 3.5 on it. The Prod classic dashboard also uses microsoft_documentdb keys for total requests, so there's a fair chance it exists.
+
+Check 4: metadata_requests fields (for 3.6)
+fetch metric.series, from:now()-24h
+| filter metric.key == "dt.cloud.azure.cosmos.metadata_requests"
+| limit 3
+
+
+Record view again. I need to confirm it has azure.resource.name and dt.entity.azure_cosmos_db.
+
+Check 5: status code values (run after Check 1 or 3)
+
+Once you tell me the status field name, run this with that name in place of <STATUS>. It shows what the values look like, such as 429 or text like TooManyRequests, so the toLong() and == "429" parts are right.
+
+timeseries reqs = sum(dt.cloud.azure.cosmos.requests), by:{<STATUS>}, from:now()-24h
+| fieldsAdd total = arraySum(reqs)
+| fields <STATUS>, total
+| sort total desc
