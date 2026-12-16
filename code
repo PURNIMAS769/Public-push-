@@ -1,14 +1,11 @@
-Container Throughput (Prod)
-timeseries {
-    prov = max(dt.cloud.azure.cosmos.provisioned_throughput)
-  }, by:{azure.resource.name, DB_Name, Collection_Name, dt.entity.azure_cosmos_db},
+timeseries reqs = sum(dt.cloud.azure.cosmos.requests),
+  by:{azure.resource.name, dt.entity.azure_cosmos_db},
   filter:{in(azure.resource.name, array($Environment))}
 | fieldsAdd account = azure.resource.name
-| fieldsAdd provisioned = arrayLast(arrayRemoveNulls(prov))
-| summarize provisioned_ru_sec = max(provisioned),
-  by:{account, DB_Name, Collection_Name, dt.entity.azure_cosmos_db}
-| fieldsAdd level = if(isNull(Collection_Name) or Collection_Name == "",
-                    if(isNull(DB_Name) or DB_Name == "", "Account", else: "Database"),
-                    else: "Container")
-| fields account, level, DB_Name, Collection_Name, provisioned_ru_sec, dt.entity.azure_cosmos_db
-| sort account asc, provisioned_ru_sec desc
+| fieldsAdd total_reqs = arraySum(reqs)
+| sort total_reqs desc
+| limit 10
+| fields timeframe, interval, dt.entity.azure_cosmos_db, account, reqs
+
+
+What changed from non-prod:
