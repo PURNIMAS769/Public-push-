@@ -1,29 +1,22 @@
-fetch metric.series, from:now()-24h
-| filter metric.key == "dt.cloud.azure.cosmos.replication_latency"
-| limit 5
+done now next 
 
+Reasoned for 7s
+Tile 1.3: Active Problems on Cosmos Accounts lists each active Davis problem with the account it is on. It uses the same structure as non-prod, with the Prod entity and the $Environment variable.
 
-Tile 1.1: Total / Healthy / Warning / Critical / No Data
-timeseries avail = avg(dt.cloud.azure.cosmos.service_availability),
+timeseries v = avg(dt.cloud.azure.cosmos.service_availability),
   by:{azure.resource.name, dt.entity.azure_cosmos_db},
-  filter:{in(azure.resource.name, array($Account))},
+  filter:{in(azure.resource.name, array($Environment))},
   from:-24h
-| fieldsAdd availability = arrayLast(arrayRemoveNulls(avail))
-| lookup [
+| fieldsAdd account = azure.resource.name
+| fields dt.entity.azure_cosmos_db, account
+| join [
     fetch dt.davis.problems, from:-60d
-    | filter event.status == "ACTIVE" //and not(dt.davis.is_duplicate)
+    | filter event.status == "ACTIVE" and not(dt.davis.is_duplicate)
     | expand affected_entity_ids
     | filter startsWith(affected_entity_ids, "AZURE_COSMOS_DB-")
-    | summarize active_problems = countDistinct(event.id), by:{affected_entity_ids}
-  ], sourceField:dt.entity.azure_cosmos_db, lookupField:affected_entity_ids, fields:{active_problems}
-| fieldsAdd active_problems = coalesce(active_problems, 0)
-| fieldsAdd status = if(active_problems > 0, "Critical",
-                   else: if(isNull(availability), "No Data",
-                   else: if(availability < 99, "Critical",
-                   else: if(availability < 99.99, "Warning",
-                   else: "Healthy"))))
-| summarize Total    = count(),
-            Healthy  = countIf(status == "Healthy"),
-            Warning  = countIf(status == "Warning"),
-            Critical = countIf(status == "Critical"),
-            No_Data  = countIf(status == "No Data")
+    | fields affected_entity_ids, display_id, event.name, event.category, event.start
+  ], on:{left[dt.entity.azure_cosmos_db] == right[affected_entity_ids]},
+     fields:{display_id, event.name, event.category, event.start}
+| fieldsAdd duration = now() - event.start
+| fields dt.entity.azure_cosmos_db, account, display_id, event.name, event.category, event.start, duration
+| sort event.start desc
