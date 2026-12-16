@@ -1,23 +1,13 @@
+Run this in the dashboard, in a new tile or the same tile editor:
 
-timeseries avail = avg(dt.cloud.azure.cosmos.service_availability),
-  by:{azure.resource.name, dt.entity.azure_cosmos_db},
-  filter:{in(azure.resource.name, array($Account))},
-  from:-24h
-| fieldsAdd account = azure.resource.name
-| fieldsAdd availability = arrayLast(arrayRemoveNulls(avail))
-| lookup [
-    fetch dt.davis.problems, from:-60d
-    | filter event.status == "ACTIVE" //and not(dt.davis.is_duplicate)
-    | expand affected_entity_ids
-    | filter startsWith(affected_entity_ids, "AZURE_COSMOS_DB-")
-    | summarize active_problems = countDistinct(event.id), by:{affected_entity_ids}
-  ], sourceField:dt.entity.azure_cosmos_db, lookupField:affected_entity_ids, fields:{active_problems}
-| fieldsAdd active_problems = coalesce(active_problems, 0)
-| fieldsAdd status = if(active_problems > 0, "Critical",
-                   else: if(isNull(availability), "No Data",
-                   else: if(availability < 99, "Critical",
-                   else: if(availability < 99.99, "Warning",
-                   else: "Healthy"))))
-| fields dt.entity.azure_cosmos_db, account, availability, active_problems, status
-| sort status asc, account asc
+data record(selected = array($Account))
+| fields selected
 
+
+fetch dt.davis.problems, from:-60d
+| expand affected_entity_ids
+| filter startsWith(affected_entity_ids, "AZURE_COSMOS_DB-")
+| summarize problems = countDistinct(event.id), by:{event.status}
+
+
+Once the variable check passes, we'll re-apply $Account to this tile and move o
