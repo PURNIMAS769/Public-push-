@@ -1,3 +1,9 @@
-fetch metric.series
-| filter metric.key == "dt.cloud.azure.cosmos.service_availability"
-| limit 5
+timeseries avail = avg(dt.cloud.azure.cosmos.service_availability),
+  by:{azure.resource.name},
+  filter:{contains(azure.resource.name, "azcd-", caseSensitive:false)
+    and not contains(azure.resource.name, "47014", caseSensitive:false)},
+  from:-24h
+| fieldsAdd availability = arrayAvg(avail)
+| fields azure.resource.name, availability
+| sort availability desc
+| limit 20
