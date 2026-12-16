@@ -1,38 +1,8 @@
-Tile 1.5: Alert Trend (problems per day by category)
-fetch dt.davis.problems
-| filter not(dt.davis.is_duplicate)
-| expand affected_entity_ids
-| filter startsWith(affected_entity_ids, "AZURE_COSMOS_DB-")
-| join [
-    timeseries v = avg(dt.cloud.azure.cosmos.service_availability),
-      by:{azure.resource.name, dt.entity.azure_cosmos_db},
-      filter:{in(azure.resource.name, array($Environment))},
-      from:-24h
-    | fieldsAdd account = azure.resource.name
-    | fields dt.entity.azure_cosmos_db, account
-  ], on:{left[affected_entity_ids] == right[dt.entity.azure_cosmos_db]},
-     fields:{account}
-| dedup event.id
-| makeTimeseries problems = count(), by:{event.category}, time:event.start, interval:1d
+fetch metric.series, from:now()-24h
+| filter in(metric.key, {"dt.cloud.azure.cosmos.normalized_ruconsumption",
+                         "dt.cloud.azure.cosmos.request_units",
+                         "dt.cloud.azure.cosmos.provisioned_throughput"})
+| dedup metric.key
 
 
-What changed from non-prod:
-
-Entity: CUSTOM_DEVICE- is now AZURE_COSMOS_DB-, which your Davis check confirmed.
-Account list: the join side now uses the Prod availability metric and azure.resource.name.
-Variable filter: $Environment replaces the old $Environment and $Account pair. It now holds the 13 accounts.
-Unchanged: dedup event.id, the daily interval and the category split.
-
-Visual: stacked bar, series = event.category, value = problems.
-
-What to expect: your Davis check found only 1 closed problem in the period you ran. On a short timeframe the tile will probably show "No records", which is normal. To test it, set the timeframe to cover that problem (for example the last 90 days). You should see 1 bar. I don't know which date it falls on.
-
-Tile 1.6: Replication Latency
-timeseries latency = avg(dt.cloud.azure.cosmos.replication_latency),
-  by:{azure.resource.name, dt.entity.azure_cosmos_db},
-  filter:{in(azure.resource.name, array($Environment))}
-| fieldsAdd account = azure.resource.name
-| fields timeframe, interval, dt.entity.azure_cosmos_db, account, latency
-
-
-Assumptions to check:
+Scroll right and send me every
