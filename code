@@ -7,3 +7,12 @@ timeseries reqs = sum(cloud.azure.microsoft_documentdb.databaseaccounts.totalreq
 | fieldsAdd cnt = arraySum(reqs)
 | summarize requests = sum(cnt), by:{Status_code}
 | sort requests desc
+
+
+timeseries reqs = sum(cloud.azure.microsoft_documentdb.databaseaccounts.totalrequests),
+  by:{Status_code},
+  filter:{ in(entityAttr(dt.entity.custom_device, "entity.name"), array($Environment)) }
+| sort arraySum(reqs) desc
+
+
+What changed from non-prod 3.3
