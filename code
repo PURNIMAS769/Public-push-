@@ -1,3 +1,4 @@
+Tile 6 (Prod): Active Alert Analysis
 fetch dt.davis.problems, from:-30d
 | filter not(dt.davis.is_duplicate)
 | dedup {event.id}, sort:{timestamp desc}
@@ -14,7 +15,32 @@ fetch dt.davis.problems, from:-30d
              mi_name = entityName(dt.entity.custom_device)
   ], sourceField:entity_id, lookupField:id, fields:{mi_name}
 | filter isNotNull(mi_name)
-// --- count each active problem once ---
+// --- one row per problem per MI ---
+| dedup {event.id, mi_name}
+| fieldsAdd open_duration = now() - event.start
+| fields display_id, mi_name, Severity = event.category, Problem = event.name,
+         Started = event.start, open_duration, event.id,
+         dt.entity.custom_device = entity_id
+| sort Started asc
+
+Open with: in prod, every problem is raised on the classic entity, so dt.entity.custom_device is filled in on every row. You can open both the problem (event.id) and the MI from the table.
+Visualization: Table. Color Severity with AVAILABILITY in Red and every other category in Amber. Optionally, color open_duration red when it's longer than 24h.
+Tile 7 (Prod): Alert Trend
+fetch dt.davis.problems
+| filter not(dt.davis.is_duplicate)
+| dedup {event.id}, sort:{timestamp desc}
+| expand affected_entity_ids
+| fieldsAdd entity_id = toString(affected_entity_ids)
+// --- keep only problems on prod MIs ---
+| lookup [
+    timeseries c = avg(cloud.azure.microsoft_sql.managedinstances.avg_cpu_percent),
+               by:{dt.entity.custom_device},
+               filter:{isNotNull(dt.entity.custom_device)},
+               from:-24h, to:now()
+    | fields id = toString(dt.entity.custom_device),
+             mi_name = entityName(dt.entity.custom_device)
+  ], sourceField:entity_id, lookupField:id, fields:{mi_name}
+| filter isNotNull(mi_name)
+// --- count each problem once, at its start time ---
 | dedup {event.id}
-| summarize Active_Alerts = count(), by:{Severity = event.category}
-| sort Active_Alerts desc
+| makeTimeseries Problems = count(default:0), by:{Severity = event.category}, time:event.start
