@@ -2,14 +2,7 @@ timeseries inv = avg(cloud.azure.microsoft_sql.managedinstances.avg_cpu_percent)
            by:{dt.entity.custom_device},
            filter:{isNotNull(dt.entity.custom_device)},
            from:-24h, to:now()
-| fields dt.entity.custom_device
-| fieldsAdd mi_name = entityName(dt.entity.custom_device),
-            cd_key  = toString(dt.entity.custom_device)
-// --- resource group from entity properties ---
-| lookup [
-    fetch dt.entity.custom_device
-    | fields id = toString(id), resource_group = toString(customProperties[`Resource group`])
-  ], sourceField:cd_key, lookupField:id, fields:{resource_group}
+| fields cd_key = toString(dt.entity.custom_device)
 // --- recent data check (last 30 min) ---
 | lookup [
     timeseries recent = avg(cloud.azure.microsoft_sql.managedinstances.avg_cpu_percent),
@@ -27,21 +20,15 @@ timeseries inv = avg(cloud.azure.microsoft_sql.managedinstances.avg_cpu_percent)
     | filter event.status == "ACTIVE"
     | expand affected_entity_ids
     | fieldsAdd id = toString(affected_entity_ids)
-    | summarize active_alerts = countDistinct(event.id),
-                alert_names = collectDistinct(event.name),
-                by:{id}
-  ], sourceField:cd_key, lookupField:id, fields:{active_alerts, alert_names}
-// --- final status ---
+    | summarize active_alerts = countDistinct(event.id), by:{id}
+  ], sourceField:cd_key, lookupField:id, fields:{active_alerts}
+// --- status per MI ---
 | fieldsAdd recent_points = coalesce(recent_points, 0),
             active_alerts = coalesce(active_alerts, 0)
 | fieldsAdd status = if(recent_points == 0, "Down",
                      else: if(active_alerts > 0, "Unhealthy", else: "Up"))
-| fieldsAdd status_value = if(status == "Down", 0,
-                           else: if(status == "Unhealthy", 2, else: 1))
-| fieldsAdd environment = if(contains(resource_group, "_altprod_"), "AltProd",
-                          else: if(contains(resource_group, "_prod_"), "Prod", else: "Other")),
-            rg_type = if(endsWith(resource_group, "_ons"), "ONS",
-                      else: if(endsWith(resource_group, "_ofs"), "OFS", else: "Other"))
-| fields mi_name, rg_type, status, status_value, active_alerts, alert_names,
-         environment, resource_group, recent_points, dt.entity.custom_device
-| sort status_value asc, active_alerts desc, mi_name asc
+// --- counts ---
+| summarize Total     = count(),
+            Up        = countIf(status == "Up"),
+            Unhealthy = countIf(status == "Unhealthy"),
+            Down      = countIf(status == "Down")
