@@ -1,7 +1,11 @@
-timeseries reqs = sum(cloud.azure.microsoft_documentdb.databaseaccounts.totalrequests),
-  by:{Operation_type},
-  filter:{ in(entityAttr(dt.entity.custom_device, "entity.name"), array($Environment)) }
-| sort arraySum(reqs) desc
+timeseries reqs = sum(dt.cloud.azure.cosmos.metadata_requests),
+  by:{azure.resource.name, dt.entity.azure_cosmos_db},
+  filter:{in(azure.resource.name, array($Environment))}
+| fieldsAdd account = azure.resource.name,
+            total_reqs = arraySum(reqs)
+| filter total_reqs > 0
+| sort total_reqs desc
+| limit 10
+| fields dt.entity.azure_cosmos_db, account, reqs, total_reqs
 
-
-What changed from non-prod
+What it does
