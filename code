@@ -1,8 +1,17 @@
-timeseries vc = avg(cloud.azure.microsoft_sql.managedinstances.virtual_core_count),
+timeseries used     = avg(cloud.azure.microsoft_sql.managedinstances.storage_space_used_mb),
+           reserved = avg(cloud.azure.microsoft_sql.managedinstances.reserved_storage_mb),
            by:{dt.entity.custom_device},
            filter:{isNotNull(dt.entity.custom_device)}
-| fieldsAdd vcores  = arrayAvg(vc),
-            mi_name = entityName(dt.entity.custom_device),
+| fieldsAdd used_mb     = arrayAvg(used),
+            reserved_mb = arrayAvg(reserved)
+| fieldsAdd storage_pct = if(reserved_mb > 0, round(used_mb / reserved_mb * 100, decimals:2))
+| fieldsAdd used_gb     = round(used_mb / 1024, decimals:1),
+            reserved_gb = round(reserved_mb / 1024, decimals:1),
+            free_gb     = round((reserved_mb - used_mb) / 1024, decimals:1)
+| fieldsAdd storage_status = if(isNull(storage_pct), "No data",
+                             else: if(storage_pct >= 90, "Critical",
+                             else: if(storage_pct >= 80, "Warning", else: "Healthy")))
+| fieldsAdd mi_name = entityName(dt.entity.custom_device),
             cd_key  = toString(dt.entity.custom_device)
 // --- resource group from entity properties ---
 | lookup [
@@ -13,5 +22,6 @@ timeseries vc = avg(cloud.azure.microsoft_sql.managedinstances.virtual_core_coun
                           else: if(contains(resource_group, "_prod_"), "Prod", else: "Other")),
             rg_type = if(endsWith(resource_group, "_ons"), "ONS",
                       else: if(endsWith(resource_group, "_ofs"), "OFS", else: "Other"))
-| fields mi_name, rg_type, vcores, environment, dt.entity.custom_device
-| sort vcores desc
+| fields mi_name, rg_type, storage_pct, storage_status, used_gb, free_gb, reserved_gb,
+         environment, dt.entity.custom_device
+| sort storage_pct desc
