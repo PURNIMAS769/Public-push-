@@ -1,46 +1,69 @@
-Tile 6 (Prod): Active Alert Analysis
-fetch dt.davis.problems, from:-30d
-| filter not(dt.davis.is_duplicate)
-| dedup {event.id}, sort:{timestamp desc}
-| filter event.status == "ACTIVE"
-| expand affected_entity_ids
-| fieldsAdd entity_id = toString(affected_entity_ids)
-// --- keep only problems on prod MIs ---
+timeseries cpu = avg(cloud.azure.microsoft_sql.managedinstances.avg_cpu_percent),
+           by:{dt.entity.custom_device},
+           filter:{isNotNull(dt.entity.custom_device)}
+| fieldsAdd avg_cpu = round(arrayAvg(cpu), decimals:2),
+            max_cpu = round(arrayMax(cpu), decimals:2)
+| fieldsAdd cpu_status = if(isNull(avg_cpu), "No data",
+                         else: if(avg_cpu >= 90, "Critical",
+                         else: if(avg_cpu >= 80, "Warning", else: "Healthy")))
+| fieldsAdd mi_name = entityName(dt.entity.custom_device),
+            cd_key  = toString(dt.entity.custom_device)
 | lookup [
-    timeseries c = avg(cloud.azure.microsoft_sql.managedinstances.avg_cpu_percent),
-               by:{dt.entity.custom_device},
-               filter:{isNotNull(dt.entity.custom_device)},
-               from:-24h, to:now()
-    | fields id = toString(dt.entity.custom_device),
-             mi_name = entityName(dt.entity.custom_device)
-  ], sourceField:entity_id, lookupField:id, fields:{mi_name}
-| filter isNotNull(mi_name)
-// --- one row per problem per MI ---
-| dedup {event.id, mi_name}
-| fieldsAdd open_duration = now() - event.start
-| fields display_id, mi_name, Severity = event.category, Problem = event.name,
-         Started = event.start, open_duration, event.id,
-         dt.entity.custom_device = entity_id
-| sort Started asc
+    fetch dt.entity.custom_device
+    | fields id = toString(id), resource_group = toString(customProperties[`Resource group`])
+  ], sourceField:cd_key, lookupField:id, fields:{resource_group}
+| fieldsAdd environment = if(contains(resource_group, "_altprod_"), "AltProd",
+                          else: if(contains(resource_group, "_prod_"), "Prod", else: "Other")),
+            rg_type = if(endsWith(resource_group, "_ons"), "ONS",
+                      else: if(endsWith(resource_group, "_ofs"), "OFS", else: "Other"))
+| fields mi_name, rg_type, avg_cpu, max_cpu, cpu_status, environment, dt.entity.custom_device
+| sort avg_cpu desc
 
-Open with: in prod, every problem is raised on the classic entity, so dt.entity.custom_device is filled in on every row. You can open both the problem (event.id) and the MI from the table.
-Visualization: Table. Color Severity with AVAILABILITY in Red and every other category in Amber. Optionally, color open_duration red when it's longer than 24h.
-Tile 7 (Prod): Alert Trend
-fetch dt.davis.problems
-| filter not(dt.davis.is_duplicate)
-| dedup {event.id}, sort:{timestamp desc}
-| expand affected_entity_ids
-| fieldsAdd entity_id = toString(affected_entity_ids)
-// --- keep only problems on prod MIs ---
+
+timeseries cpu = avg(cloud.azure.microsoft_sql.managedinstances.avg_cpu_percent),
+           by:{dt.entity.custom_device},
+           filter:{isNotNull(dt.entity.custom_device)}
+| fieldsAdd avg_cpu = arrayAvg(cpu),
+            mi = entityName(dt.entity.custom_device)
+| sort avg_cpu desc
+| limit 10
+| fields timeframe, interval, mi, cpu
+
+
+timeseries io = avg(cloud.azure.microsoft_sql.managedinstances.io_requests),
+           by:{dt.entity.custom_device},
+           filter:{isNotNull(dt.entity.custom_device)}
+| fieldsAdd avg_io = round(arrayAvg(io), decimals:2),
+            max_io = round(arrayMax(io), decimals:2)
+| fieldsAdd mi_name = entityName(dt.entity.custom_device),
+            cd_key  = toString(dt.entity.custom_device)
 | lookup [
-    timeseries c = avg(cloud.azure.microsoft_sql.managedinstances.avg_cpu_percent),
-               by:{dt.entity.custom_device},
-               filter:{isNotNull(dt.entity.custom_device)},
-               from:-24h, to:now()
-    | fields id = toString(dt.entity.custom_device),
-             mi_name = entityName(dt.entity.custom_device)
-  ], sourceField:entity_id, lookupField:id, fields:{mi_name}
-| filter isNotNull(mi_name)
-// --- count each problem once, at its start time ---
-| dedup {event.id}
-| makeTimeseries Problems = count(default:0), by:{Severity = event.category}, time:event.start
+    fetch dt.entity.custom_device
+    | fields id = toString(id), resource_group = toString(customProperties[`Resource group`])
+  ], sourceField:cd_key, lookupField:id, fields:{resource_group}
+| fieldsAdd environment = if(contains(resource_group, "_altprod_"), "AltProd",
+                          else: if(contains(resource_group, "_prod_"), "Prod", else: "Other")),
+            rg_type = if(endsWith(resource_group, "_ons"), "ONS",
+                      else: if(endsWith(resource_group, "_ofs"), "OFS", else: "Other"))
+| fields mi_name, rg_type, avg_io, max_io, environment, dt.entity.custom_device
+| sort avg_io desc
+
+
+timeseries read = avg(cloud.azure.microsoft_sql.managedinstances.io_bytes_read),
+           by:{dt.entity.custom_device},
+           filter:{isNotNull(dt.entity.custom_device)}
+| fieldsAdd avg_read = arrayAvg(read),
+            mi = entityName(dt.entity.custom_device)
+| sort avg_read desc
+| limit 20
+| fields timeframe, interval, mi, read
+
+
+timeseries written = avg(cloud.azure.microsoft_sql.managedinstances.io_bytes_written),
+           by:{dt.entity.custom_device},
+           filter:{isNotNull(dt.entity.custom_device)}
+| fieldsAdd avg_written = arrayAvg(written),
+            mi = entityName(dt.entity.custom_device)
+| sort avg_written desc
+| limit 20
+| fields timeframe, interval, mi, written
