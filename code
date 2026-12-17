@@ -1,22 +1,25 @@
-Tile 4.3: Gateway Latency (Max) Trend
-timeseries latency = max(cloud.azure.microsoft_documentdb.databaseaccounts.serversidelatencygateway),
-  by:{dt.entity.custom_device}
-| fieldsAdd account = entityName(dt.entity.custom_device)
-| filter in(account, array($Environment))
-| fieldsAdd peak_latency = arrayMax(latency)
-| sort peak_latency desc
-| limit 10
-| fields timeframe, interval, dt.entity.custom_device, account, latency
+Check 1: fields on the storage metrics (notebook, Record view)
+fetch metric.series, from:now()-24h
+| filter in(metric.key, {"dt.cloud.azure.cosmos.data_usage",
+                         "dt.cloud.azure.cosmos.index_usage",
+                         "dt.cloud.azure.cosmos.document_quota",
+                         "dt.cloud.azure.cosmos.available_storage"})
+| dedup metric.key
 
-Tile 4.4: Gateway Latency (Avg) per Account
+
+
+Check 2: raw values, to confirm the unit
 timeseries {
-    avg_lat = avg(cloud.azure.microsoft_documentdb.databaseaccounts.serversidelatencygateway),
-    max_lat = max(cloud.azure.microsoft_documentdb.databaseaccounts.serversidelatencygateway)
-  }, by:{dt.entity.custom_device}
-| fieldsAdd account = entityName(dt.entity.custom_device)
-| filter in(account, array($Environment))
-| fieldsAdd avg_latency_ms  = round(arrayAvg(avg_lat), decimals:2),
-            peak_latency_ms = round(arrayMax(max_lat), decimals:2)
-| filter isNotNull(avg_latency_ms)
-| fields dt.entity.custom_device, account, avg_latency_ms, peak_latency_ms
-| sort avg_latency_ms desc
+    data  = max(dt.cloud.azure.cosmos.data_usage),
+    index = max(dt.cloud.azure.cosmos.index_usage),
+    quota = max(dt.cloud.azure.cosmos.document_quota),
+    avail = max(dt.cloud.azure.cosmos.available_storage)
+  }, by:{azure.resource.name, DB_Name, Collection_Name},
+  from:now()-24h
+| fieldsAdd data_last  = arrayLast(arrayRemoveNulls(data)),
+            index_last = arrayLast(arrayRemoveNulls(index)),
+            quota_last = arrayLast(arrayRemoveNulls(quota)),
+            avail_last = arrayLast(arrayRemoveNulls(avail))
+| fields azure.resource.name, DB_Name, Collection_Name, data_last, index_last, quota_last, avail_last
+| sort data_last desc
+| limit 15
