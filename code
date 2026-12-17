@@ -1,25 +1,14 @@
-Tile 6.1: Normalized RU % Forecast
-timeseries ru = max(dt.cloud.azure.cosmos.normalized_ruconsumption),
-  by:{azure.resource.name, dt.entity.azure_cosmos_db}, from: -5M,
-  filter:{ in(azure.resource.name, array($Environment)) }
-| fieldsAdd account = azure.resource.name
-| fieldsAdd peak_ru = arrayMax(ru)
-| sort peak_ru desc
-//| limit 5
-| fields timeframe, interval, dt.entity.azure_cosmos_db, account, ru
+timeseries cpu = avg(cloud.azure.microsoft_sql.managedinstances.avg_cpu_percent),
+           by:{dt.entity.custom_device}
+| fieldsAdd avg_cpu = round(arrayAvg(cpu), decimals:2),
+            mi_name = entityName(dt.entity.custom_device)
+| lookup [
+    fetch dt.entity.custom_device
+    | fields id, rg = toString(customProperties[`Resource group`])
+  ], sourceField:dt.entity.custom_device, lookupField:id, fields:{rg}
+| fields mi_name, rg, avg_cpu, dt.entity.custom_device
+| sort mi_name asc
 
-
-
-Tile 6.2: Storage Growth Forecast
-timeseries {
-    data  = sum(dt.cloud.azure.cosmos.data_usage),
-    index = sum(dt.cloud.azure.cosmos.index_usage)
-  }, by:{azure.resource.name, dt.entity.azure_cosmos_db},
-  interval: 1h, from: -5M,
-  filter:{ in(azure.resource.name, array($Environment)) }
-| fieldsAdd storage_gb = (data[] + index[]) / 1073741824
-| fieldsAdd latest_gb = arrayLast(arrayRemoveNulls(storage_gb))
-| filter isNotNull(latest_gb)
-| sort latest_gb desc
-//| limit 5
-| fields timeframe, interval, azure.resource.name, dt.entity.azure_cosmos_db, storage_gb
+metrics
+| filter metric.key == "cloud.azure.microsoft_sql.managedinstances.avg_cpu_percent"
+| limit 5
