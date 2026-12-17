@@ -1,10 +1,7 @@
-ile 3.4: 429 Throttled Requests by Container
-timeseries throttled = sum(cloud.azure.microsoft_documentdb.databaseaccounts.totalrequests),
-  by:{dt.entity.custom_device, Database_name, Collection_name},
-  filter:{ Status_code == "429"
-           and in(entityAttr(dt.entity.custom_device, "entity.name"), array($Environment)) }
-| fieldsAdd account = entityName(dt.entity.custom_device),
-            total_429 = arraySum(throttled)
-| filter total_429 > 0
-| sort total_429 desc
-| fields dt.entity.custom_device, account, Database_name, Collection_name, throttled, total_429
+timeseries reqs = sum(cloud.azure.microsoft_documentdb.databaseaccounts.totalrequests),
+  by:{Operation_type},
+  filter:{ in(entityAttr(dt.entity.custom_device, "entity.name"), array($Environment)) }
+| sort arraySum(reqs) desc
+
+
+What changed from non-prod
