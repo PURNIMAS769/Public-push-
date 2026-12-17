@@ -1,25 +1,18 @@
-Check 1: fields on the storage metrics (notebook, Record view)
-fetch metric.series, from:now()-24h
-| filter in(metric.key, {"dt.cloud.azure.cosmos.data_usage",
-                         "dt.cloud.azure.cosmos.index_usage",
-                         "dt.cloud.azure.cosmos.document_quota",
-                         "dt.cloud.azure.cosmos.available_storage"})
-| dedup metric.key
+Tile 5.1: Data + Index Usage per Account (final)
+The query is the same as my draft, because every field in it is now confirmed.
 
-
-
-Check 2: raw values, to confirm the unit
 timeseries {
     data  = max(dt.cloud.azure.cosmos.data_usage),
-    index = max(dt.cloud.azure.cosmos.index_usage),
-    quota = max(dt.cloud.azure.cosmos.document_quota),
-    avail = max(dt.cloud.azure.cosmos.available_storage)
-  }, by:{azure.resource.name, DB_Name, Collection_Name},
-  from:now()-24h
+    index = max(dt.cloud.azure.cosmos.index_usage)
+  }, by:{azure.resource.name, dt.entity.azure_cosmos_db, DB_Name, Collection_Name},
+  filter:{in(azure.resource.name, array($Environment))}
 | fieldsAdd data_last  = arrayLast(arrayRemoveNulls(data)),
-            index_last = arrayLast(arrayRemoveNulls(index)),
-            quota_last = arrayLast(arrayRemoveNulls(quota)),
-            avail_last = arrayLast(arrayRemoveNulls(avail))
-| fields azure.resource.name, DB_Name, Collection_Name, data_last, index_last, quota_last, avail_last
-| sort data_last desc
-| limit 15
+            index_last = arrayLast(arrayRemoveNulls(index))
+| summarize data_bytes  = sum(data_last),
+            index_bytes = sum(index_last),
+  by:{account = azure.resource.name, dt.entity.azure_cosmos_db}
+| fieldsAdd data_gb  = round(data_bytes  / 1073741824, decimals:2),
+            index_gb = round(index_bytes / 1073741824, decimals:2),
+            total_gb = round((coalesce(data_bytes, 0) + coalesce(index_bytes, 0)) / 1073741824, decimals:2)
+| fields dt.entity.azure_cosmos_db, account, data_gb, index_gb, total_gb
+| sort total_gb desc
