@@ -1,7 +1,17 @@
-Tile 4.2: Server-side Latency (Avg) per Account
+Tile 4.3: Gateway Latency (Max) Trend
+timeseries latency = max(cloud.azure.microsoft_documentdb.databaseaccounts.serversidelatencygateway),
+  by:{dt.entity.custom_device}
+| fieldsAdd account = entityName(dt.entity.custom_device)
+| filter in(account, array($Environment))
+| fieldsAdd peak_latency = arrayMax(latency)
+| sort peak_latency desc
+| limit 10
+| fields timeframe, interval, dt.entity.custom_device, account, latency
+
+Tile 4.4: Gateway Latency (Avg) per Account
 timeseries {
-    avg_lat = avg(cloud.azure.microsoft_documentdb.databaseaccounts.serversidelatency),
-    max_lat = max(cloud.azure.microsoft_documentdb.databaseaccounts.serversidelatency)
+    avg_lat = avg(cloud.azure.microsoft_documentdb.databaseaccounts.serversidelatencygateway),
+    max_lat = max(cloud.azure.microsoft_documentdb.databaseaccounts.serversidelatencygateway)
   }, by:{dt.entity.custom_device}
 | fieldsAdd account = entityName(dt.entity.custom_device)
 | filter in(account, array($Environment))
@@ -10,6 +20,3 @@ timeseries {
 | filter isNotNull(avg_latency_ms)
 | fields dt.entity.custom_device, account, avg_latency_ms, peak_latency_ms
 | sort avg_latency_ms desc
-
-
-Changes from non-prod 4.2:
