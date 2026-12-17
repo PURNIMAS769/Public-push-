@@ -1,18 +1,10 @@
-voids the filter issue by adding up each series before grouping.
-
-timeseries reqs = sum(cloud.azure.microsoft_documentdb.databaseaccounts.totalrequests),
-  by:{dt.entity.custom_device, Status_code}
-| fieldsAdd account = entityName(dt.entity.custom_device)
-| filter in(account, array($Environment))
-| fieldsAdd cnt = arraySum(reqs)
-| summarize requests = sum(cnt), by:{Status_code}
-| sort requests desc
-
-
-timeseries reqs = sum(cloud.azure.microsoft_documentdb.databaseaccounts.totalrequests),
-  by:{Status_code},
-  filter:{ in(entityAttr(dt.entity.custom_device, "entity.name"), array($Environment)) }
-| sort arraySum(reqs) desc
-
-
-What changed from non-prod 3.3
+ile 3.4: 429 Throttled Requests by Container
+timeseries throttled = sum(cloud.azure.microsoft_documentdb.databaseaccounts.totalrequests),
+  by:{dt.entity.custom_device, Database_name, Collection_name},
+  filter:{ Status_code == "429"
+           and in(entityAttr(dt.entity.custom_device, "entity.name"), array($Environment)) }
+| fieldsAdd account = entityName(dt.entity.custom_device),
+            total_429 = arraySum(throttled)
+| filter total_429 > 0
+| sort total_429 desc
+| fields dt.entity.custom_device, account, Database_name, Collection_name, throttled, total_429
