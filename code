@@ -1,24 +1,30 @@
-P1 (Prod): Storage % Used Forecast (top 5)
-timeseries used     = avg(cloud.azure.microsoft_sql.managedinstances.storage_space_used_mb),
-           reserved = avg(cloud.azure.microsoft_sql.managedinstances.reserved_storage_mb),
-           by:{dt.entity.custom_device},
-           filter:{isNotNull(dt.entity.custom_device)},
-           from:-14d, to:now(), interval:1h
-| fieldsAdd storage_pct = used[] / reserved[] * 100
-| fieldsAdd avg_pct = arrayAvg(storage_pct),
-            mi = entityName(dt.entity.custom_device)
-| sort avg_pct desc
-| limit 5
-| fields timeframe, interval, mi, storage_pct
-Visual: Line chart. Set the Y-axis to 0–100 and add threshold lines at 80 (Amber) and 90 (Red).
+Discovery steps
 
-P2 (Prod): CPU % Forecast (top 5)
-timeseries cpu = avg(cloud.azure.microsoft_sql.managedinstances.avg_cpu_percent),
-           by:{dt.entity.custom_device},
-           filter:{isNotNull(dt.entity.custom_device)},
-           from:-7d, to:now(), interval:15m
-| fieldsAdd avg_cpu = arrayAvg(cpu),
-            mi = entityName(dt.entity.custom_device)
-| sort avg_cpu desc
-| limit 5
-| fields timeframe, interval, mi, cpu
+Run these in a Dynatrace Notebook and share the outputs.
+
+Step A: Confirm the tag scope resolves to 16 hosts
+fetch dt.entity.host
+| filter matchesValue(tags, "Neo4J*")
+| fields id, entity.name, tags
+| sort entity.name asc
+
+
+This should return the same 16 hosts. If the count is different, the tag format differs in Gen3. Send me the tags column and we'll adjust.
+
+Step B: Confirm the tag scope on process group instances
+fetch dt.entity.process_group_instance
+| filter matchesValue(tags, "Neo4J*")
+| fields id, entity.name, tags
+| sort entity.name asc
+
+
+This should return 16 records.
+
+Step C: List application-level metrics
+
+Step 1 from my earlier message is still needed. Please also run this wider version, because Neo4j runs as a Java process and may only expose JVM or process metrics:
+
+metrics
+| filter matchesValue(metric.key, "*neo4j*") or matchesValue(metric.key, "*cypher*") or matchesValue(metric.key, "*bolt*") or matchesValue(metric.key, "*jvm*")
+| fields metric.key, displayName, unit
+| sort metric.key asc
