@@ -1,30 +1,23 @@
-Discovery steps
-
-Run these in a Dynatrace Notebook and share the outputs.
-
-Step A: Confirm the tag scope resolves to 16 hosts
-fetch dt.entity.host
-| filter matchesValue(tags, "Neo4J*")
-| fields id, entity.name, tags
-| sort entity.name asc
+metrics
+| dedup metric.key
+| fieldsAdd prefix = splitString(metric.key, ".")[0]
+| summarize metric_count = count(), by:{prefix}
+| sort metric_count desc
 
 
-This should return the same 16 hosts. If the count is different, the tag format differs in Gen3. Send me the tags column and we'll adjust.
+This shows which metric families exist on your tenant (dt, neo4j, jmx and so on) and how many metrics are in each. I'm assuming splitString(...)[0] works on your tenant, so please say if it errors.
 
-Step B: Confirm the tag scope on process group instances
-fetch dt.entity.process_group_instance
-| filter matchesValue(tags, "Neo4J*")
-| fields id, entity.name, tags
-| sort entity.name asc
-
-
-This should return 16 records.
-
-Step C: List application-level metrics
-
-Step 1 from my earlier message is still needed. Please also run this wider version, because Neo4j runs as a Java process and may only expose JVM or process metrics:
+Then run this for the Neo4j-related keys only:
 
 metrics
-| filter matchesValue(metric.key, "*neo4j*") or matchesValue(metric.key, "*cypher*") or matchesValue(metric.key, "*bolt*") or matchesValue(metric.key, "*jvm*")
-| fields metric.key, displayName, unit
+| dedup metric.key
+| filter contains(metric.key, "neo4j", caseSensitive:false)
+    or contains(metric.key, "cypher", caseSensitive:false)
+    or contains(metric.key, "bolt", caseSensitive:false)
+    or contains(metric.key, "dt.runtime.jvm", caseSensitive:false)
+    or contains(metric.key, "dt.process", caseSensitive:false)
+| fields metric.key, unit
 | sort metric.key asc
+
+
+I dropped displayName
