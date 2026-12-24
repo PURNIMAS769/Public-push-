@@ -1,26 +1,29 @@
-Tile 1 query
-fetch dt.entity.host
+Tile 2 query
+fetch dt.entity.process_group_instance
 | filter matchesValue(tags, "Neo4J*")
-| filter in(entity.name, array($Hostname))
-| fields host_id = id, host = entity.name
+| fieldsAdd host_id = runs_on[dt.entity.host]
+| lookup [fetch dt.entity.host | fields id, entity.name], sourceField:host_id, lookupField:id, prefix:"h."
+| fieldsAdd host = h.entity.name
+| filter in(host, array($Hostname))
+| fields pgi_id = id, host
 | lookup [
-    timeseries avail = avg(dt.host.availability), by:{dt.entity.host}
+    timeseries avail = avg(dt.process.availability), by:{dt.entity.process_group_instance}
     | fieldsAdd avg_avail = arrayAvg(avail), latest_avail = arrayLast(avail)
-    | fields dt.entity.host, avg_avail, latest_avail
-  ], sourceField:host_id, lookupField:dt.entity.host, prefix:"m."
+    | fields dt.entity.process_group_instance, avg_avail, latest_avail
+  ], sourceField:pgi_id, lookupField:dt.entity.process_group_instance, prefix:"m."
 | lookup [
     fetch dt.davis.problems
     | filter event.status == "ACTIVE" and dt.davis.is_duplicate == false
     | expand affected_entity_ids
     | summarize problem_count = count(), by:{affected_entity_ids}
-  ], sourceField:host_id, lookupField:affected_entity_ids, prefix:"p."
+  ], sourceField:pgi_id, lookupField:affected_entity_ids, prefix:"p."
 | fieldsAdd availability = coalesce(m.avg_avail, 0)
 | fieldsAdd open_problems = coalesce(p.problem_count, 0)
 | fieldsAdd status = if(isNull(m.latest_avail) or m.latest_avail == 0, "Down",
-    else: if(open_problems > 0 or availability < 100, "Unhealthy", else: "Healthy"))
-| fieldsAdd reason = if(status == "Down", "Host down / no data",
-    else: if(open_problems > 0 and availability < 100, "Active problem + availability below 100%",
+    else: if(open_problems > 0 or availability < 1, "Unhealthy", else: "Healthy"))
+| fieldsAdd reason = if(status == "Down", "Process down / no data",
+    else: if(open_problems > 0 and availability < 1, "Active problem + availability below 100%",
     else: if(open_problems > 0, "Active Davis problem",
-    else: if(availability < 100, "Availability below 100%", else: "OK"))))
+    else: if(availability < 1, "Availability below 100%", else: "OK"))))
 | fields host, status, availability, open_problems, reason
 | sort status asc, host asc
