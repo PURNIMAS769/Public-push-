@@ -1,37 +1,4 @@
-Run these in a Notebook, one at a time.
-
-Query 1: does the host metric exist and return data? (no tag filter)
-timeseries cpu = avg(dt.host.cpu.usage), by:{dt.entity.host}, from:-1h
-| fieldsAdd host = entityName(dt.entity.host), avg_cpu = arrayAvg(cpu)
-| fields host, avg_cpu
-| limit 5
-
-Returns rows: the metric name is correct, and the earlier problem was the tag filter.
-Returns nothing or an error: the metric name is wrong. Go to Query 4.
-Query 2: same metric scoped with the tag lookup
-timeseries cpu = avg(dt.host.cpu.usage), by:{dt.entity.host}, from:-1h
-| lookup [fetch dt.entity.host | filter matchesValue(tags, "Neo4J*") | fields id, entity.name], sourceField:dt.entity.host, lookupField:id, prefix:"h."
-| filter isNotNull(h.entity.name)
-| fieldsAdd avg_cpu = arrayAvg(cpu)
-| fields h.entity.name, avg_cpu
-| sort avg_cpu desc
-
-
-This should return the 16 hosts.
-
-Query 3: the process and JVM metric scoped with the tag lookup
-timeseries heap = avg(dt.runtime.jvm.memory_pool.used), by:{dt.entity.process_group_instance}, from:-1h
-| lookup [fetch dt.entity.process_group_instance | filter matchesValue(tags, "Neo4J*") | fields id, entity.name], sourceField:dt.entity.process_group_instance, lookupField:id, prefix:"p."
-| filter isNotNull(p.entity.name)
-| fieldsAdd avg_heap = arrayAvg(heap)
-| fields p.entity.name, avg_heap
-
-
-This should return up to 16 rows. If Query 1 works but this one is empty, the JVM metrics use a different dimension and I'll give you a query to find it.
-
-Query 4: only if Query 1 fails
-metrics
-| dedup metric.key
-| filter startsWith(metric.key, "dt.host.")
-| fields metric.key
-| sort metric.key asc
+fetch dt.entity.host
+| filter matchesValue(tags, "Neo4J*")
+| fields entity.name
+| sort entity.name asc
