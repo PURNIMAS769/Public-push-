@@ -1,6 +1,13 @@
+ile 2 (interim): host name from the Hostname: tag
+
+This is untested. It avoids the runs_on guess by reading the host name from the PGI's Hostname: tag, which I saw on all 16 PGIs earlier.
+
 fetch dt.entity.process_group_instance
 | filter matchesValue(tags, "Neo4J*")
-| fields pgi_id = id, pgi = entity.name
+| fields pgi_id = id, tags
+| expand tags
+| filter startsWith(tags, "Hostname:")
+| fieldsAdd host = substring(tags, from: 9)
 | lookup [
     timeseries avail = avg(dt.process.availability), by:{dt.entity.process_group_instance}
     | fieldsAdd avg_avail = arrayAvg(avail), latest_avail = arrayLast(avail)
@@ -16,5 +23,5 @@ fetch dt.entity.process_group_instance
 | fieldsAdd open_problems = coalesce(p.problem_count, 0)
 | fieldsAdd status = if(isNull(m.latest_avail) or m.latest_avail == 0, "Down",
     else: if(open_problems > 0 or availability < 1, "Unhealthy", else: "Healthy"))
-| fields pgi_id, status, availability, open_problems
-| sort status asc
+| fields host, status, availability, open_problems
+| sort status asc, host asc
