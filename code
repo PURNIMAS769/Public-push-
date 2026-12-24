@@ -1,23 +1,19 @@
-metrics
-| dedup metric.key
-| fieldsAdd prefix = splitString(metric.key, ".")[0]
-| summarize metric_count = count(), by:{prefix}
-| sort metric_count desc
+Test 1: tag filter on a host metric
+
+Run this in a Notebook:
+
+timeseries cpu = avg(dt.host.cpu.usage), by:{dt.entity.host}, from:-1h,
+  filter:{ in(dt.entity.host, classicEntitySelector("type(HOST),tag(~\"Neo4J~\")")) }
+| fieldsAdd host = entityName(dt.entity.host), avg_cpu = arrayAvg(cpu)
+| fields host, avg_cpu
+| sort avg_cpu desc
 
 
-This shows which metric families exist on your tenant (dt, neo4j, jmx and so on) and how many metrics are in each. I'm assuming splitString(...)[0] works on your tenant, so please say if it errors.
+It should return 16 hosts. The metric name dt.host.cpu.usage is unconfirmed, so if it errors or returns nothing, tell me and we'll look up the real host metric names.
 
-Then run this for the Neo4j-related keys only:
-
-metrics
-| dedup metric.key
-| filter contains(metric.key, "neo4j", caseSensitive:false)
-    or contains(metric.key, "cypher", caseSensitive:false)
-    or contains(metric.key, "bolt", caseSensitive:false)
-    or contains(metric.key, "dt.runtime.jvm", caseSensitive:false)
-    or contains(metric.key, "dt.process", caseSensitive:false)
-| fields metric.key, unit
-| sort metric.key asc
-
-
-I dropped displayName
+Test 2: tag filter on a process and JVM metric
+timeseries heap = avg(dt.runtime.jvm.memory_pool.used), by:{dt.entity.process_group_instance}, from:-1h,
+  filter:{ in(dt.entity.process_group_instance, classicEntitySelector("type(PROCESS_GROUP_INSTANCE),tag(~\"Neo4J~\")")) }
+| fieldsAdd pgi = entityName(dt.entity.process_group_instance), avg_heap = arrayAvg(heap)
+| fields pgi, avg_heap
+| sort avg_heap desc
