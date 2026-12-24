@@ -1,13 +1,21 @@
-ile 2 (interim): host name from the Hostname: tag
+ile 2 (final)
 
-This is untested. It avoids the runs_on guess by reading the host name from the PGI's Hostname: tag, which I saw on all 16 PGIs earlier.
+This is untested. I'm assuming splitString(...)[0] works on your tenant, like the other functions we've used.
 
 fetch dt.entity.process_group_instance
 | filter matchesValue(tags, "Neo4J*")
 | fields pgi_id = id, tags
 | expand tags
 | filter startsWith(tags, "Hostname:")
-| fieldsAdd host = substring(tags, from: 9)
+| fieldsAdd host_short = splitString(substring(tags, from: 9), ".")[0]
+| lookup [
+    fetch dt.entity.host
+    | filter matchesValue(tags, "Neo4J*")
+    | fieldsAdd host_short = splitString(entity.name, ".")[0]
+    | fields host_short, host_full = entity.name
+  ], sourceField:host_short, lookupField:host_short, prefix:"h."
+| fieldsAdd host = coalesce(h.host_full, host_short)
+| filter in(host, array($Hostname))
 | lookup [
     timeseries avail = avg(dt.process.availability), by:{dt.entity.process_group_instance}
     | fieldsAdd avg_avail = arrayAvg(avail), latest_avail = arrayLast(avail)
