@@ -1,59 +1,30 @@
-Host Health Summary
-fetch dt.entity.host
-| filter matchesValue(tags, "Neo4J*")
-| filter in(entity.name, array($Hostname))
-| fields host_id = id, host = entity.name
-| lookup [
-    timeseries avail = avg(dt.host.availability), by:{dt.entity.host}
-    | fieldsAdd avg_avail = arrayAvg(avail), latest_avail = arrayLast(avail)
-    | fields dt.entity.host, avg_avail, latest_avail
-  ], sourceField:host_id, lookupField:dt.entity.host, prefix:"m."
-| lookup [
-    fetch dt.davis.problems
-    | filter event.status == "ACTIVE" and dt.davis.is_duplicate == false
-    | expand affected_entity_ids
-    | summarize problem_count = count(), by:{affected_entity_ids}
-  ], sourceField:host_id, lookupField:affected_entity_ids, prefix:"p."
-| fieldsAdd availability = coalesce(m.avg_avail, 0)
-| fieldsAdd open_problems = coalesce(p.problem_count, 0)
-| fieldsAdd status = if(isNull(m.latest_avail) or m.latest_avail == 0, "Down",
-    else: if(open_problems > 0 or availability < 1, "Unhealthy", else: "Healthy"))
-| summarize Total = count(),
-    Healthy = countIf(status == "Healthy"),
-    Unhealthy = countIf(status == "Unhealthy"),
-    Down = countIf(status == "Down")
+Fixed query
 
-Tile 4: Process Health Summary
-fetch dt.entity.process_group_instance
-| filter matchesValue(tags, "Neo4J*")
-| fields pgi_id = id, tags
-| expand tags
-| filter startsWith(tags, "Hostname:")
-| fieldsAdd host_short = splitString(substring(tags, from: 9), ".")[0]
+This is untested. It uses the same host-matching logic as Tile 2, which worked.
+
+timeseries cpu = avg(dt.process.cpu.usage), by:{dt.entity.process_group_instance}
 | lookup [
-    fetch dt.entity.host
+    fetch dt.entity.process_group_instance
     | filter matchesValue(tags, "Neo4J*")
-    | fieldsAdd host_short = splitString(entity.name, ".")[0]
-    | fields host_short, host_full = entity.name
-  ], sourceField:host_short, lookupField:host_short, prefix:"h."
-| fieldsAdd host = coalesce(h.host_full, host_short)
-| filter in(host, array($Hostname))
-| lookup [
-    timeseries avail = avg(dt.process.availability), by:{dt.entity.process_group_instance}
-    | fieldsAdd avg_avail = arrayAvg(avail), latest_avail = arrayLast(avail)
-    | fields dt.entity.process_group_instance, avg_avail, latest_avail
-  ], sourceField:pgi_id, lookupField:dt.entity.process_group_instance, prefix:"m."
-| lookup [
-    fetch dt.davis.problems
-    | filter event.status == "ACTIVE" and dt.davis.is_duplicate == false
-    | expand affected_entity_ids
-    | summarize problem_count = count(), by:{affected_entity_ids}
-  ], sourceField:pgi_id, lookupField:affected_entity_ids, prefix:"p."
-| fieldsAdd availability = coalesce(m.avg_avail, 0)
-| fieldsAdd open_problems = coalesce(p.problem_count, 0)
-| fieldsAdd status = if(isNull(m.latest_avail) or m.latest_avail == 0, "Down",
-    else: if(open_problems > 0 or availability < 1, "Unhealthy", else: "Healthy"))
-| summarize Total = count(),
-    Healthy = countIf(status == "Healthy"),
-    Unhealthy = countIf(status == "Unhealthy"),
-    Down = countIf(status == "Down")
+    | fields id, tags
+    | expand tags
+    | filter startsWith(tags, "Hostname:")
+    | fieldsAdd host_short = splitString(substring(tags, from: 9), ".")[0]
+    | lookup [
+        fetch dt.entity.host
+        | filter matchesValue(tags, "Neo4J*")
+        | fieldsAdd host_short = splitString(entity.name, ".")[0]
+        | fields host_short, host_full = entity.name
+      ], sourceField:host_short, lookupField:host_short, prefix:"h."
+    | fieldsAdd host = coalesce(h.host_full, host_short)
+    | filter in(host, array($Hostname))
+    | fields id, host
+  ], sourceField:dt.entity.process_group_instance, lookupField:id, prefix:"p."
+| filter isNotNull(p.host)
+| fieldsAdd avg_cpu = round(arrayAvg(cpu), decimals:2),
+    max_cpu = round(arrayMax(cpu), decimals:2),
+    latest_cpu = round(arrayLast(cpu), decimals:2)
+| fields host = p.host, avg_cpu, max_cpu, latest_cpu
+| sort avg_cpu desc
+
+Expected: 16 rows with *
