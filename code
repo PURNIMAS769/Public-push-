@@ -1,24 +1,19 @@
-Tile: Disk IO (read and written)
-timeseries {
-    bytes_read = avg(dt.host.disk.bytes_read, scalar: true, default: 0),
-    bytes_written = avg(dt.host.disk.bytes_written, scalar: true, default: 0)
-  }, by:{dt.entity.host}
+Tile: CPU Usage
+timeseries { cpu_usage = avg(dt.host.cpu.usage), avg_usage = avg(dt.host.cpu.usage, scalar:true) },
+  by:{dt.entity.host}, interval:1h
 | lookup [fetch dt.entity.host | filter matchesValue(tags, "Neo4J*") | fields id, entity.name], sourceField:dt.entity.host, lookupField:id, prefix:"h."
 | filter isNotNull(h.entity.name)
 | filter in(h.entity.name, array($Hostname))
-| fieldsAdd host_name = h.entity.name
-| fields host_name, bytes_read, bytes_written
-| sort bytes_read desc
+| fieldsAdd host.name = h.entity.name
+| fields host.name, cpu_usage, avg_usage, timeframe, interval
+| sort avg_usage desc
 
-
-timeseries used_pct = avg(dt.host.disk.used.percent), by:{dt.entity.host, dt.entity.disk}
+Tile: Memory Usage
+timeseries { mem_usage = avg(dt.host.memory.usage), avg_usage = avg(dt.host.memory.usage, scalar:true) },
+  by:{dt.entity.host}, interval:1h
 | lookup [fetch dt.entity.host | filter matchesValue(tags, "Neo4J*") | fields id, entity.name], sourceField:dt.entity.host, lookupField:id, prefix:"h."
 | filter isNotNull(h.entity.name)
 | filter in(h.entity.name, array($Hostname))
-| lookup [fetch dt.entity.disk | fields id, entity.name], sourceField:dt.entity.disk, lookupField:id, prefix:"d."
-| fieldsAdd host_name = h.entity.name,
-    disk_name = d.entity.name,
-    avg_used_pct = round(arrayAvg(used_pct), decimals:2),
-    latest_used_pct = round(arrayLast(used_pct), decimals:2)
-| fields host_name, disk_name, avg_used_pct, latest_used_pct
-| sort latest_used_pct desc
+| fieldsAdd host.name = h.entity.name
+| fields host.name, mem_usage, avg_usage, timeframe, interval
+| sort avg_usage desc
