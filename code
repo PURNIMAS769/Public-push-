@@ -1,60 +1,52 @@
-Tile 1: Network Throughput
-timeseries { bytesIn = sum(dt.host.net.nic.bytes_rx), bytesOut = sum(dt.host.net.nic.bytes_tx) }, by:{dt.entity.host}
-| lookup [fetch dt.entity.host | filter matchesValue(tags, "Neo4J*") | fields id, entity.name], sourceField:dt.entity.host, lookupField:id, prefix:"h."
-| filter isNotNull(h.entity.name)
-| filter in(h.entity.name, array($Hostname))
-| fieldsAdd host = h.entity.name, throughput = bytesIn[] + bytesOut[]
-| fields host, throughput, timeframe, interval
-| sort host asc
-
-Visualization: line chart, one line per host. It is rx + tx combined, as in Unix.
-Unit: copy the unit setting from your Unix throughput tile. I haven't confirmed whether the metric is in bytes or bits per second.
-Tile 2: Network Latency
-timeseries latency = avg(dt.host.dns.query_time), by:{dt.entity.host}
-| lookup [fetch dt.entity.host | filter matchesValue(tags, "Neo4J*") | fields id, entity.name], sourceField:dt.entity.host, lookupField:id, prefix:"h."
-| filter isNotNull(h.entity.name)
-| filter in(h.entity.name, array($Hostname))
-| fieldsAdd host = h.entity.name
-| fields host, latency, timeframe, interval
-| sort host asc
-
-Problem: your Unix screenshot shows 0 records for this metric. DNS query time isn't being collected for the Linux hosts there, so this tile will probably be empty for Neo4j too.
-Check first: run this to see whether any latency-type host metric has data:
-metrics
-| dedup metric.key
-| filter startsWith(metric.key, "dt.host.net") or startsWith(metric.key, "dt.host.dns") or contains(metric.key, "rtt", caseSensitive:false) or contains(metric.key, "retrans", caseSensitive:false)
-| fields metric.key
-| sort metric.key asc
-
-If the DNS query comes back empty, send me that list. I'll swap in a metric that does have data, such as TCP retransmission or RTT, if one exists. I won't build the tile on a metric that returns nothing.
-Tile 3: Network IO (packets)
-timeseries { pktsIn = sum(dt.host.net.nic.packets.rx), pktsOut = sum(dt.host.net.nic.packets.tx) }, by:{dt.entity.host}
-| lookup [fetch dt.entity.host | filter matchesValue(tags, "Neo4J*") | fields id, entity.name], sourceField:dt.entity.host, lookupField:id, prefix:"h."
-| filter isNotNull(h.entity.name)
-| filter in(h.entity.name, array($Hostname))
-| fieldsAdd host = h.entity.name, ioRate = pktsIn[] + pktsOut[]
-| fields host, ioRate, timeframe, interval
-| sort host asc
-
-Visualization: line chart, one line per host. The unit is packets per second.
-Tile 4: Network Error Rate
-timeseries { errIn = sum(dt.host.net.nic.packets.errors_rx), errOut = sum(dt.host.net.nic.packets.errors_tx),
-             pktsIn = sum(dt.host.net.nic.packets.rx), pktsOut = sum(dt.host.net.nic.packets.tx) }, by:{dt.entity.host}
-| lookup [fetch dt.entity.host | filter matchesValue(tags, "Neo4J*") | fields id, entity.name], sourceField:dt.entity.host, lookupField:id, prefix:"h."
-| filter isNotNull(h.entity.name)
-| filter in(h.entity.name, array($Hostname))
-| fieldsAdd host = h.entity.name, errorRatePct = ((errIn[] + errOut[]) / (pktsIn[] + pktsOut[])) * 100
-| fields host, errorRatePct, timeframe, interval
-| sort host asc
-
-Visualization: line chart. The unit is %.
-If a host has zero packets in an interval, the division gives an empty point. That is expected.
-Tile 5: Host Uptime
-timeseries uptime = max(dt.host.uptime), by:{dt.entity.host}
-| lookup [fetch dt.entity.host | filter matchesValue(tags, "Neo4J*") | fields id, entity.name], sourceField:dt.entity.host, lookupField:id, prefix:"h."
-| filter isNotNull(h.entity.name)
-| filter in(h.entity.name, array($Hostname))
-| fieldsAdd host = h.entity.name, uptime_seconds = arrayLast(uptime)
-| fieldsAdd uptime_days = round(uptime_seconds / 86400, decimals:1)
-| fields host, uptime_days, uptime_seconds
-| sort uptime_days asc
+Tile: JVM GC Suspension Time
+timeseries gcSuspension = avg(dt.runtime.jvm.gc.suspension_time), by:{dt.entity.process_group_instance}
+| lookup [
+    fetch dt.entity.process_group_instance
+    | filter matchesValue(tags, "Neo4J*")
+    | fields id, tags
+    | expand tags
+    | filter startsWith(tags, "Hostname:")
+    | fieldsAdd host_short = splitString(substring(tags, from: 9), ".")[0]
+    | lookup [
+        fetch dt.entity.host
+        | filter matchesValue(tags, "Neo4J*")
+        | fieldsAdd host_short = splitString(entity.name, ".")[0]
+        | fields host_short, host_full = entity.name
+      ], sourceField:host_short, lookupField:host_short, prefix:"h."
+    | fieldsAdd host = coalesce(h.host_full, host_short)
+    | filter in(host, array($Hostname))
+    | fields id, host
+  ], sourceField:dt.entity.process_group_instance, lookupField:id, prefix:"p."
+| filter isNotNull(p.host)
+| fieldsAdd process_name = p.host
+| fields process_name, gcSuspension, timeframe, interval
+| sort process_name asc
+Visualization: line chart, one line per host. Title it Neo4j JVM GC Suspension Time.
+Unit: I haven't confirmed whether the value is in ms or µs, so copy the unit setting from your Unix tile.
+From: I left out from: so the dashboard timeframe controls the tile.
+Tile: JVM Memory Used (current)
+timeseries jvm_heap = sum(dt.runtime.jvm.memory_pool.used), by:{dt.entity.process_group_instance}
+| lookup [
+    fetch dt.entity.process_group_instance
+    | filter matchesValue(tags, "Neo4J*")
+    | fields id, tags
+    | expand tags
+    | filter startsWith(tags, "Hostname:")
+    | fieldsAdd host_short = splitString(substring(tags, from: 9), ".")[0]
+    | lookup [
+        fetch dt.entity.host
+        | filter matchesValue(tags, "Neo4J*")
+        | fieldsAdd host_short = splitString(entity.name, ".")[0]
+        | fields host_short, host_full = entity.name
+      ], sourceField:host_short, lookupField:host_short, prefix:"h."
+    | fieldsAdd host = coalesce(h.host_full, host_short)
+    | filter in(host, array($Hostname))
+    | fields id, host
+  ], sourceField:dt.entity.process_group_instance, lookupField:id, prefix:"p."
+| filter isNotNull(p.host)
+| fieldsAdd process_name = p.host,
+    current_jvm_mb = round(arrayLast(jvm_heap) / 1024 / 1024, decimals:2),
+    avg_jvm_mb = round(arrayAvg(jvm_heap) / 1024 / 1024, decimals:2),
+    max_jvm_mb = round(arrayMax(jvm_heap) / 1024 / 1024, decimals:2)
+| fields process_name, current_jvm_mb, avg_jvm_mb, max_jvm_mb
+| sort current_jvm_mb desc
